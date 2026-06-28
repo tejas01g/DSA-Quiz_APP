@@ -1,0 +1,170 @@
+[
+    {
+        "id": "arr_001",
+        "category": "arrays",
+        "difficulty": "easy",
+        "q": "What is the time complexity of accessing an element in an array by index?",
+        "opts": [
+            "O(n)",
+            "O(log n)",
+            "O(1)",
+            "O(n²)"
+        ],
+        "ans": 2,
+        "explanation": "Arrays store elements in contiguous memory locations, so any index can be accessed directly in constant time O(1)."
+    },
+    {
+        "id": "arr_002",
+        "category": "arrays",
+        "difficulty": "easy",
+        "q": "Which sorting algorithm has the best average-case time complexity?",
+        "opts": [
+            "Bubble Sort",
+            "Merge Sort",
+            "Selection Sort",
+            "Insertion Sort"
+        ],
+        "ans": 1,
+        "explanation": "Merge Sort has O(n log n) average-case complexity, which is optimal for comparison-based sorting."
+    },
+    {
+        "id": "arr_003",
+        "category": "arrays",
+        "difficulty": "medium",
+        "q": "What does the two-pointer technique help optimize in arrays?",
+        "opts": [
+            "Tree traversal",
+            "Graph search",
+            "Subarray / pair problems",
+            "Heap operations"
+        ],
+        "ans": 2,
+        "explanation": "Two pointers reduce O(n²) brute force to O(n) for problems like pair sum, removing duplicates, and container with most water."
+    },
+    {
+        "id": "arr_004",
+        "category": "arrays",
+        "difficulty": "medium",
+        "q": "What is the space complexity of Merge Sort?",
+        "opts": [
+            "O(1)",
+            "O(log n)",
+            "O(n)",
+            "O(n log n)"
+        ],
+        "ans": 2,
+        "explanation": "Merge Sort needs an auxiliary array of size n to merge subarrays, giving O(n) space complexity."
+    },
+    {
+        "id": "arr_005",
+        "category": "arrays",
+        "difficulty": "medium",
+        "q": "Which algorithm is used to find the maximum subarray sum?",
+        "opts": [
+            "Floyd's algorithm",
+            "Kadane's algorithm",
+            "Kruskal's algorithm",
+            "Dijkstra's algorithm"
+        ],
+        "ans": 1,
+        "explanation": "Kadane's algorithm runs in O(n) time and finds the contiguous subarray with the largest sum by tracking current and global max."
+    },
+    {
+        "id": "arr_006",
+        "category": "arrays",
+        "difficulty": "easy",
+        "q": "Binary Search can only be applied on which type of array?",
+        "opts": [
+            "Unsorted array",
+            "Sorted array",
+            "Random array",
+            "Circular array"
+        ],
+        "ans": 1,
+        "explanation": "Binary Search requires a sorted array so it can eliminate half the search space at each step, achieving O(log n)."
+    },
+    {
+        "id": "arr_007",
+        "category": "arrays",
+        "difficulty": "hard",
+        "q": "What is the worst-case time complexity of Quick Sort?",
+        "opts": [
+            "O(n log n)",
+            "O(n)",
+            "O(n²)",
+            "O(log n)"
+        ],
+        "ans": 2,
+        "explanation": "Quick Sort degrades to O(n²) when the pivot is always the smallest or largest element, causing maximally unbalanced partitions."
+    },
+    {
+        "id": "arr_008",
+        "category": "arrays",
+        "difficulty": "medium",
+        "q": "The sliding window technique is primarily used for problems involving?",
+        "opts": [
+            "Binary trees",
+            "Graphs",
+            "Contiguous subarrays or substrings",
+            "Stack operations"
+        ],
+        "ans": 2,
+        "explanation": "Sliding window maintains a window of elements and slides it across the array, reducing time from O(n²) to O(n) for subarray problems."
+    },
+    {
+        "id": "arr_009",
+        "category": "arrays",
+        "difficulty": "medium",
+        "q": "What is the time complexity of inserting an element at the beginning of an array?",
+        "opts": [
+            "O(1)",
+            "O(log n)",
+            "O(n)",
+            "O(n²)"
+        ],
+        "ans": 2,
+        "explanation": "Inserting at the beginning requires shifting all existing elements one position to the right, which takes O(n) time."
+    },
+    {
+        "id": "arr_010",
+        "category": "arrays",
+        "difficulty": "hard",
+        "q": "Which technique is used to find all triplets in an array that sum to zero in O(n²)?",
+        "opts": [
+            "Binary search",
+            "Three pointers",
+            "Hashing only",
+            "Divide and conquer"
+        ],
+        "ans": 1,
+        "explanation": "Sort the array, then for each element use two pointers from both ends to find pairs that complete the triplet — O(n²) overall."
+    },
+    {
+        "id": "arr_011",
+        "category": "arrays",
+        "difficulty": "easy",
+        "q": "What is the result of rotating an array [1,2,3,4,5] to the right by 2?",
+        "opts": [
+            "[3,4,5,1,2]",
+            "[4,5,1,2,3]",
+            "[2,3,4,5,1]",
+            "[5,4,3,2,1]"
+        ],
+        "ans": 1,
+        "explanation": "Right rotation by 2 moves last 2 elements to front: [4,5,1,2,3]. The reverse algorithm achieves this in O(n) time and O(1) space."
+    },
+    {
+        "id": "arr_012",
+        "category": "arrays",
+        "difficulty": "hard",
+        "q": "What is the time complexity of finding the median of two sorted arrays of size m and n?",
+        "opts": [
+            "O(m+n)",
+            "O(log(min(m,n)))",
+            "O(mn)",
+            "O(n²)"
+        ],
+        "ans": 1,
+        "explanation": "Binary search on the smaller array achieves O(log(min(m,n))) by partitioning both arrays simultaneously."
+    }
+]
