@@ -4,12 +4,12 @@ import {
     Text,
     TouchableOpacity,
     StyleSheet,
-    SafeAreaView,
     StatusBar,
     ScrollView,
     Platform,
     Switch,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 const PURPLE = '#7C3AED';
 const PURPLE_LIGHT = '#F3F0FF';
@@ -152,7 +152,7 @@ const ProfileScreen = ({ navigation }) => {
                         <View style={styles.glassFrost}>
                             <TouchableOpacity
                                 style={styles.navTab}
-                                onPress={() => navigation.navigate('Home')}
+                                onPress={() => navigation.navigate('HomeScreen')}
                                 activeOpacity={0.7}>
                                 <Text style={styles.navIcon}>🏠</Text>
                                 <Text style={styles.navLabel}>Home</Text>
@@ -160,7 +160,7 @@ const ProfileScreen = ({ navigation }) => {
 
                             <TouchableOpacity
                                 style={styles.navTab}
-                                onPress={() => navigation.navigate('Leaderboard')}
+                                onPress={() => navigation.navigate('LeaderBoardScreen')}
                                 activeOpacity={0.7}>
                                 <Text style={styles.navIcon}>🏆</Text>
                                 <Text style={styles.navLabel}>Ranks</Text>

@@ -112,7 +112,7 @@ const ResultScreen = ({ route, navigation }) => {
 
                 <TouchableOpacity
                     style={styles.secondaryBtn}
-                    onPress={() => navigation.navigate('Home')}
+                    onPress={() => navigation.navigate('HomeScreen')}
                     activeOpacity={0.8}>
                     <Text style={styles.secondaryBtnText}>Back to home</Text>
                 </TouchableOpacity>

@@ -20,6 +20,7 @@ const CATEGORIES = [
 const PURPLE = '#7C3AED';
 const PURPLE_LIGHT = '#F3F0FF';
 
+
 const HomeScreen = ({ navigation }) => {
     const [selectedCat, setSelectedCat] = useState('arrays');
 
@@ -125,7 +126,7 @@ const HomeScreen = ({ navigation }) => {
 
                             <TouchableOpacity
                                 style={styles.navTab}
-                                onPress={() => navigation.navigate('Leaderboard')}
+                                onPress={() => navigation.navigate('LeaderBoardScreen')}
                                 activeOpacity={0.7}>
                                 <Text style={styles.navIcon}>🏆</Text>
                                 <Text style={styles.navLabel}>Ranks</Text>
@@ -133,7 +134,7 @@ const HomeScreen = ({ navigation }) => {
 
                             <TouchableOpacity
                                 style={styles.navTab}
-                                onPress={() => navigation.navigate('Profile')}
+                                onPress={() => navigation.navigate('ProfileScreen')}
                                 activeOpacity={0.7}>
                                 <Text style={styles.navIcon}>👤</Text>
                                 <Text style={styles.navLabel}>Profile</Text>

@@ -7,6 +7,7 @@ import {
     SafeAreaView,
     StatusBar,
 } from 'react-native';
+import Sound from 'react-native-sound';
 
 import arraysData from '../data/arrays.json';
 
@@ -22,6 +23,9 @@ const WRONG_BG = '#FEF2F2';
 const WRONG_BDR = '#EF4444';
 const TIMER_MAX = 5;
 const LETTERS = ['A', 'B', 'C', 'D'];
+
+// Enable playback in silence mode (iOS) — safe to call once at module level
+Sound.setCategory('Playback');
 
 const pickQuestions = (data, n = 8) =>
     [...data].sort(() => Math.random() - 0.5).slice(0, Math.min(n, data.length));
@@ -114,10 +118,45 @@ const QuizScreen = ({ route, navigation }) => {
     const scoreRef = useRef(0);   // ref to always get latest score in goNext
     const resultsRef = useRef([]);  // ref to always get latest results in goNext
 
+    // ── Sound refs ────────────────────────────────────────────────────────────────
+    const correctSoundRef = useRef(null);
+    const wrongSoundRef = useRef(null);
+
     const currentQ = questions[qIndex];
+
+    // ── Preload sounds once on mount ──────────────────────────────────────────────
+    useEffect(() => {
+        correctSoundRef.current = new Sound('correct.mp3', Sound.MAIN_BUNDLE, (err) => {
+            if (err) console.log('Failed to load correct sound', err);
+        });
+        wrongSoundRef.current = new Sound('wrong.mp3', Sound.MAIN_BUNDLE, (err) => {
+            if (err) console.log('Failed to load wrong sound', err);
+        });
+
+        return () => {
+            correctSoundRef.current?.release();
+            wrongSoundRef.current?.release();
+        };
+    }, []);
+
+    const playCorrect = () => {
+        correctSoundRef.current?.stop(() => {
+            correctSoundRef.current?.play();
+        });
+    };
+
+    const playWrong = () => {
+        wrongSoundRef.current?.stop(() => {
+            wrongSoundRef.current?.play();
+        });
+    };
 
     // ── Reset + start timer on each new question ─────────────────────────────────
     useEffect(() => {
+        // Stop any leftover sound from the previous question
+        correctSoundRef.current?.stop();
+        wrongSoundRef.current?.stop();
+
         setTimeLeft(TIMER_MAX);
         setAnswered(false);
         setChosen(null);
@@ -140,6 +179,7 @@ const QuizScreen = ({ route, navigation }) => {
     const onTimeout = () => {
         setAnswered(true);
         setChosen(null);
+        playWrong();
         const newResults = [...resultsRef.current, { correct: false, skipped: true }];
         resultsRef.current = newResults;
         setResults(newResults);
@@ -151,6 +191,8 @@ const QuizScreen = ({ route, navigation }) => {
         clearInterval(timerRef.current);
 
         const isCorrect = idx === currentQ.ans;
+        isCorrect ? playCorrect() : playWrong();
+
         const pts = isCorrect ? Math.max(1, timeLeft) : 0;
         const newScore = scoreRef.current + pts;
         const newResults = [...resultsRef.current, { correct: isCorrect, skipped: false, chosen: idx }];
@@ -169,7 +211,7 @@ const QuizScreen = ({ route, navigation }) => {
     const advance = (latestResults, latestScore) => {
         const next = qIndex + 1;
         if (next >= questions.length) {
-            navigation.replace('Result', {
+            navigation.replace('ResultScreen', {
                 questions,
                 results: latestResults,
                 score: latestScore,

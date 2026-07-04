@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
     View,
     Text,
@@ -8,96 +8,283 @@ import {
     KeyboardAvoidingView,
     Platform,
     ScrollView,
-    Image,
+    ActivityIndicator,
+    Alert,
+    Animated,
+    useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import HapticFeedback from 'react-native-haptic-feedback';
+import auth from '@react-native-firebase/auth';
+
+const BG = '#1a1d24';
+const TEXT_PRIMARY = '#f0efe9';
+const TEXT_MUTED = 'rgba(240,239,233,0.55)';
+const ACCENT = '#7f77dd';
+
+const hapticOptions = {
+    enableVibrateFallback: true,
+    ignoreAndroidSystemSettings: false,
+};
+
+const triggerHaptic = (type = 'impactLight') => {
+    HapticFeedback.trigger(type, hapticOptions);
+};
+
+const getAuthErrorMessage = (code) => {
+    switch (code) {
+        case 'auth/invalid-email':
+            return 'That email address looks invalid.';
+        case 'auth/user-disabled':
+            return 'This account has been disabled.';
+        case 'auth/user-not-found':
+            return 'No account found with this email.';
+        case 'auth/wrong-password':
+        case 'auth/invalid-credential':
+            return 'Incorrect email or password.';
+        case 'auth/too-many-requests':
+            return 'Too many attempts. Please try again later.';
+        case 'auth/network-request-failed':
+            return 'Network error. Check your connection.';
+        default:
+            return 'Something went wrong. Please try again.';
+    }
+};
+
+const useFloat = (distance, duration) => {
+    const anim = useRef(new Animated.Value(0)).current;
+
+    useEffect(() => {
+        const loop = Animated.loop(
+            Animated.sequence([
+                Animated.timing(anim, {
+                    toValue: 1,
+                    duration,
+                    useNativeDriver: true,
+                }),
+                Animated.timing(anim, {
+                    toValue: 0,
+                    duration,
+                    useNativeDriver: true,
+                }),
+            ])
+        );
+        loop.start();
+        return () => loop.stop();
+    }, [anim, duration]);
+
+    return anim.interpolate({
+        inputRange: [0, 1],
+        outputRange: [0, distance],
+    });
+};
+
+const FloatingOrb = ({ style, distance = 14, duration = 3000 }) => {
+    const translateY = useFloat(distance, duration);
+    return <Animated.View style={[style, { transform: [{ translateY }] }]} />;
+};
 
 const LoginScreen = ({ navigation }) => {
+    const { width, height } = useWindowDimensions();
+    const isSmallScreen = height < 700;
+    const isCompactWidth = width < 360;
+
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
+    const [loading, setLoading] = useState(false);
 
-    const handleLogin = () => {
-        // TODO: Add Firebase auth later
-        navigation.replace('HomeScreen');
+    const validate = () => {
+        if (!email.trim() || !password) {
+            Alert.alert('Missing fields', 'Please enter both email and password.');
+            return false;
+        }
+        if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
+            Alert.alert('Invalid email', 'Please enter a valid email address.');
+            return false;
+        }
+        return true;
     };
 
-    const handleGoogleLogin = () => {
-        // TODO: Add Google Sign-In later
-        navigation.replace('HomeScreen');
+    const handleLogin = async () => {
+        if (!validate() || loading) return;
+
+        setLoading(true);
+        try {
+            await auth().signInWithEmailAndPassword(email.trim(), password);
+            navigation.replace('HomeScreen');
+        } catch (error) {
+            Alert.alert('Login failed', getAuthErrorMessage(error.code));
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleLoginPress = () => {
+        triggerHaptic('impactMedium');
+        handleLogin();
+    };
+
+    const handleSignupPress = () => {
+        triggerHaptic('impactLight');
+        navigation.navigate('SignupScreen');
     };
 
     return (
         <SafeAreaView style={styles.safe}>
+            <View style={styles.orbLayer} pointerEvents="none">
+                <FloatingOrb
+                    distance={14}
+                    duration={3200}
+                    style={[
+                        styles.orb,
+                        {
+                            top: height * 0.03,
+                            left: -width * 0.16,
+                            width: width * 0.42,
+                            height: width * 0.42,
+                            backgroundColor: '#7f77dd',
+                            opacity: 0.4,
+                        },
+                    ]}
+                />
+                <FloatingOrb
+                    distance={12}
+                    duration={3600}
+                    style={[
+                        styles.orb,
+                        {
+                            top: height * 0.19,
+                            right: -width * 0.18,
+                            width: width * 0.34,
+                            height: width * 0.34,
+                            backgroundColor: '#5dcaa5',
+                            opacity: 0.35,
+                        },
+                    ]}
+                />
+                <FloatingOrb
+                    distance={10}
+                    duration={2800}
+                    style={[
+                        styles.orb,
+                        {
+                            bottom: height * 0.36,
+                            left: -width * 0.03,
+                            width: width * 0.21,
+                            height: width * 0.21,
+                            backgroundColor: '#f0997b',
+                            opacity: 0.35,
+                        },
+                    ]}
+                />
+                <FloatingOrb
+                    distance={8}
+                    duration={2400}
+                    style={[
+                        styles.orb,
+                        {
+                            top: height * 0.4,
+                            right: width * 0.06,
+                            width: width * 0.13,
+                            height: width * 0.13,
+                            backgroundColor: '#ef9f27',
+                            opacity: 0.4,
+                        },
+                    ]}
+                />
+                <FloatingOrb
+                    distance={12}
+                    duration={4000}
+                    style={[
+                        styles.orb,
+                        {
+                            bottom: height * 0.08,
+                            right: -width * 0.14,
+                            width: width * 0.29,
+                            height: width * 0.29,
+                            backgroundColor: '#d4537e',
+                            opacity: 0.3,
+                        },
+                    ]}
+                />
+            </View>
+
             <KeyboardAvoidingView
                 style={styles.flex}
                 behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
                 <ScrollView
-                    contentContainerStyle={styles.container}
+                    contentContainerStyle={[
+                        styles.container,
+                        {
+                            paddingHorizontal: isCompactWidth ? 18 : 24,
+                            paddingTop: isSmallScreen ? 28 : 48,
+                        },
+                    ]}
                     keyboardShouldPersistTaps="handled"
                     showsVerticalScrollIndicator={false}>
 
-                    {/* App Icon */}
-                    <View style={styles.iconWrap}>
-                        <View style={styles.iconBox} />
+                    <View style={styles.logoWrap}>
+                        <View style={styles.logoBlur} />
                     </View>
 
-                    {/* Title */}
-                    <Text style={styles.title}>DSA Quiz</Text>
-                    <Text style={styles.subtitle}>Master DSA, one question at a time</Text>
+                    <Text style={styles.title}>welcome back</Text>
+                    <Text style={styles.subtitle}>login to continue your streak</Text>
 
-                    {/* Google Button */}
-                    <TouchableOpacity
-                        style={styles.googleBtn}
-                        onPress={handleGoogleLogin}
-                        activeOpacity={0.7}>
-                        {/* Google G logo SVG via inline unicode trick */}
-                        <Text style={styles.googleG}>G</Text>
-                        <Text style={styles.googleText}>Continue with Google</Text>
-                    </TouchableOpacity>
+                    <View style={styles.glassCard}>
+                        <View
+                            style={[
+                                styles.glassCardBorder,
+                                { borderColor: `${ACCENT}55`, padding: isCompactWidth ? 16 : 22 },
+                            ]}>
 
-                    {/* Divider */}
-                    <View style={styles.divider}>
-                        <View style={styles.divLine} />
-                        <Text style={styles.divText}>or</Text>
-                        <View style={styles.divLine} />
-                    </View>
+                            <Text style={styles.label}>Email</Text>
+                            <TextInput
+                                style={styles.input}
+                                placeholder="you@example.com"
+                                placeholderTextColor="rgba(240,239,233,0.35)"
+                                value={email}
+                                onChangeText={setEmail}
+                                keyboardType="email-address"
+                                autoCapitalize="none"
+                                autoCorrect={false}
+                                editable={!loading}
+                            />
 
-                    {/* Email Input */}
-                    <TextInput
-                        style={styles.input}
-                        placeholder="Email address"
-                        placeholderTextColor="#AAAAAA"
-                        value={email}
-                        onChangeText={setEmail}
-                        keyboardType="email-address"
-                        autoCapitalize="none"
-                        autoCorrect={false}
-                    />
+                            <Text style={styles.label}>Password</Text>
+                            <TextInput
+                                style={styles.input}
+                                placeholder="••••••••"
+                                placeholderTextColor="rgba(240,239,233,0.35)"
+                                value={password}
+                                onChangeText={setPassword}
+                                secureTextEntry
+                                editable={!loading}
+                            />
 
-                    {/* Password Input */}
-                    <TextInput
-                        style={styles.input}
-                        placeholder="Password"
-                        placeholderTextColor="#AAAAAA"
-                        value={password}
-                        onChangeText={setPassword}
-                        secureTextEntry
-                    />
+                            <TouchableOpacity
+                                style={[
+                                    styles.loginBtn,
+                                    { backgroundColor: ACCENT },
+                                    loading && styles.loginBtnDisabled,
+                                ]}
+                                onPress={handleLoginPress}
+                                activeOpacity={0.85}
+                                disabled={loading}>
+                                {loading ? (
+                                    <ActivityIndicator color="#FFFFFF" />
+                                ) : (
+                                    <Text style={styles.loginText}>Log in</Text>
+                                )}
+                            </TouchableOpacity>
 
-                    {/* Login Button */}
-                    <TouchableOpacity
-                        style={styles.loginBtn}
-                        onPress={handleLogin}
-                        activeOpacity={0.85}>
-                        <Text style={styles.loginText}>Log in</Text>
-                    </TouchableOpacity>
+                            <View style={styles.signupRow}>
+                                <Text style={styles.signupText}>New here? </Text>
+                                <TouchableOpacity onPress={handleSignupPress} disabled={loading}>
+                                    <Text style={styles.signupLink}>Create account</Text>
+                                </TouchableOpacity>
+                            </View>
 
-                    {/* Sign up link */}
-                    <View style={styles.signupRow}>
-                        <Text style={styles.signupText}>Don't have an account? </Text>
-                        <TouchableOpacity onPress={() => navigation.navigate('Signup')}>
-                            <Text style={styles.signupLink}>Sign up</Text>
-                        </TouchableOpacity>
+                        </View>
                     </View>
 
                 </ScrollView>
@@ -106,138 +293,122 @@ const LoginScreen = ({ navigation }) => {
     );
 };
 
-const PURPLE = '#7C3AED';
-
 const styles = StyleSheet.create({
     safe: {
         flex: 1,
-        backgroundColor: '#FFFFFF',
+        backgroundColor: BG,
     },
     flex: {
         flex: 1,
     },
+    orbLayer: {
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+    },
+    orb: {
+        position: 'absolute',
+        borderRadius: 999,
+    },
+
     container: {
         flexGrow: 1,
-        alignItems: 'center',
-        paddingHorizontal: 28,
-        paddingTop: 48,
         paddingBottom: 32,
-        backgroundColor: '#FFFFFF',
     },
 
-    // Icon
-    iconWrap: {
-        marginBottom: 20,
+    logoWrap: {
+        alignItems: 'center',
+        marginBottom: 14,
     },
-    iconBox: {
-        width: 80,
-        height: 80,
-        backgroundColor: PURPLE,
-        borderRadius: 22,
+    logoBlur: {
+        width: 52,
+        height: 52,
+        borderRadius: 26,
+        overflow: 'hidden',
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderWidth: 0.5,
+        borderColor: 'rgba(255,255,255,0.25)',
+        backgroundColor: 'rgba(255,255,255,0.08)',
     },
 
-    // Title
     title: {
         fontSize: 26,
         fontWeight: '600',
-        color: '#111111',
-        marginBottom: 6,
-        letterSpacing: 0.2,
-    },
-    subtitle: {
-        fontSize: 14,
-        color: '#999999',
-        marginBottom: 36,
+        color: TEXT_PRIMARY,
         textAlign: 'center',
     },
-
-    // Google Button
-    googleBtn: {
-        width: '100%',
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 10,
-        paddingVertical: 13,
-        borderRadius: 12,
-        borderWidth: 1,
-        borderColor: '#E5E5E5',
-        backgroundColor: '#FFFFFF',
-        marginBottom: 18,
+    subtitle: {
+        fontSize: 16,
+        color: TEXT_MUTED,
+        textAlign: 'center',
+        marginTop: 6,
+        marginBottom: 24,
     },
-    googleG: {
+
+    glassCard: {
+        borderRadius: 22,
+        overflow: 'hidden',
+        backgroundColor: 'rgba(20,20,28,0.72)',
+    },
+    glassCardBorder: {
+        borderWidth: 0.5,
+        borderRadius: 22,
+    },
+
+    label: {
         fontSize: 15,
-        fontWeight: '700',
-        color: '#4285F4',
-        fontStyle: 'italic',
+        color: TEXT_MUTED,
+        marginBottom: 8,
     },
-    googleText: {
-        fontSize: 14,
-        color: '#333333',
-        fontWeight: '500',
-    },
-
-    // Divider
-    divider: {
-        width: '100%',
-        flexDirection: 'row',
-        alignItems: 'center',
-        marginBottom: 18,
-        gap: 10,
-    },
-    divLine: {
-        flex: 1,
-        height: 1,
-        backgroundColor: '#F0F0F0',
-    },
-    divText: {
-        fontSize: 12,
-        color: '#CCCCCC',
-    },
-
-    // Inputs
     input: {
         width: '100%',
-        backgroundColor: '#F7F7F7',
-        borderWidth: 1,
-        borderColor: '#EFEFEF',
-        borderRadius: 12,
-        paddingHorizontal: 16,
+        backgroundColor: 'rgba(255,255,255,0.06)',
+        borderWidth: 0.5,
+        borderColor: 'rgba(255,255,255,0.15)',
+        borderRadius: 10,
+        paddingHorizontal: 14,
         paddingVertical: 13,
-        fontSize: 14,
-        color: '#222222',
-        marginBottom: 12,
+        fontSize: 17,
+        color: TEXT_PRIMARY,
+        marginBottom: 16,
     },
 
-    // Login Button
     loginBtn: {
         width: '100%',
-        backgroundColor: PURPLE,
-        paddingVertical: 14,
-        borderRadius: 12,
+        paddingVertical: 13,
+        borderRadius: 10,
         alignItems: 'center',
+        justifyContent: 'center',
         marginTop: 4,
-        marginBottom: 20,
+        marginBottom: 16,
+        minHeight: 46,
+        borderWidth: 0.5,
+        borderColor: 'rgba(255,255,255,0.25)',
+    },
+    loginBtnDisabled: {
+        opacity: 0.7,
     },
     loginText: {
-        fontSize: 15,
+        fontSize: 17,
         fontWeight: '600',
         color: '#FFFFFF',
-        letterSpacing: 0.2,
     },
 
-    // Sign up
     signupRow: {
         flexDirection: 'row',
+        justifyContent: 'center',
         alignItems: 'center',
     },
     signupText: {
-        fontSize: 13,
-        color: '#999999',
+        fontSize: 15,
+        color: TEXT_MUTED,
     },
     signupLink: {
-        fontSize: 13,
-        color: PURPLE,
+        fontSize: 15,
+        color: TEXT_PRIMARY,
         fontWeight: '600',
     },
 });
