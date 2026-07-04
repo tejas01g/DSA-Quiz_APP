@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
     View,
     Text,
@@ -8,11 +8,29 @@ import {
     ScrollView,
     Platform,
     Switch,
+    Animated,
+    useWindowDimensions,
+    ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import HapticFeedback from 'react-native-haptic-feedback';
+import auth from '@react-native-firebase/auth';
+import firestore from '@react-native-firebase/firestore';
 
-const PURPLE = '#7C3AED';
-const PURPLE_LIGHT = '#F3F0FF';
+const BG = '#1a1d24';
+const TEXT_PRIMARY = '#f0efe9';
+const TEXT_MUTED = 'rgba(240,239,233,0.55)';
+const ACCENT = '#7f77dd';
+const ACCENT_LIGHT = 'rgba(127,119,221,0.16)';
+
+const hapticOptions = {
+    enableVibrateFallback: true,
+    ignoreAndroidSystemSettings: false,
+};
+
+const triggerHaptic = (type = 'impactLight') => {
+    HapticFeedback.trigger(type, hapticOptions);
+};
 
 // Mock recent quiz history (replace with Firestore later)
 const MOCK_HISTORY = [
@@ -21,36 +39,246 @@ const MOCK_HISTORY = [
     { category: 'Linked List', pts: 42, correct: 7, total: 8, when: '2d ago' },
 ];
 
+const getInitials = (name) => {
+    if (!name) return '?';
+    const parts = name.trim().split(/\s+/);
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return (parts[0][0] + parts[1][0]).toUpperCase();
+};
+
+// ── Floating orb background (matches other screens) ──────────────────────────────
+const useFloat = (distance, duration) => {
+    const anim = useRef(new Animated.Value(0)).current;
+
+    useEffect(() => {
+        const loop = Animated.loop(
+            Animated.sequence([
+                Animated.timing(anim, {
+                    toValue: 1,
+                    duration,
+                    useNativeDriver: true,
+                }),
+                Animated.timing(anim, {
+                    toValue: 0,
+                    duration,
+                    useNativeDriver: true,
+                }),
+            ])
+        );
+        loop.start();
+        return () => loop.stop();
+    }, [anim, duration]);
+
+    return anim.interpolate({
+        inputRange: [0, 1],
+        outputRange: [0, distance],
+    });
+};
+
+const FloatingOrb = ({ style, distance = 14, duration = 3000 }) => {
+    const translateY = useFloat(distance, duration);
+    return <Animated.View style={[style, { transform: [{ translateY }] }]} />;
+};
+
 const ProfileScreen = ({ navigation }) => {
+    const { width, height } = useWindowDimensions();
+
     const [soundOn, setSoundOn] = useState(true);
     const [notifOn, setNotifOn] = useState(false);
-    const [darkOn, setDarkOn] = useState(false);
+    const [darkOn, setDarkOn] = useState(true);
 
-    const handleLogout = () => {
-        // TODO: Firebase signOut() here
-        navigation.replace('Login');
+    const [userInfo, setUserInfo] = useState({ name: '', email: '' });
+    const [loadingUser, setLoadingUser] = useState(true);
+    const [loggingOut, setLoggingOut] = useState(false);
+
+    // ── Fetch current user's name + email from the `users` Firestore collection ──
+    useEffect(() => {
+        let isMounted = true;
+
+        const fetchUser = async () => {
+            const currentUser = auth().currentUser;
+
+            if (!currentUser) {
+                if (isMounted) setLoadingUser(false);
+                return;
+            }
+
+            try {
+                const doc = await firestore()
+                    .collection('users')
+                    .doc(currentUser.uid)
+                    .get();
+
+                if (isMounted) {
+                    if (doc.exists) {
+                        const data = doc.data();
+                        setUserInfo({
+                            name: data.name || currentUser.displayName || 'User',
+                            email: data.email || currentUser.email || '',
+                        });
+                    } else {
+                        setUserInfo({
+                            name: currentUser.displayName || 'User',
+                            email: currentUser.email || '',
+                        });
+                    }
+                }
+            } catch (error) {
+                console.log('Failed to fetch user profile', error);
+                if (isMounted) {
+                    setUserInfo({
+                        name: currentUser.displayName || 'User',
+                        email: currentUser.email || '',
+                    });
+                }
+            } finally {
+                if (isMounted) setLoadingUser(false);
+            }
+        };
+
+        fetchUser();
+
+        return () => {
+            isMounted = false;
+        };
+    }, []);
+
+    const handleLogout = async () => {
+        if (loggingOut) return;
+        triggerHaptic('impactMedium');
+        setLoggingOut(true);
+        try {
+            await auth().signOut();
+            navigation.replace('LoginScreen');
+        } catch (error) {
+            console.log('Logout failed', error);
+            setLoggingOut(false);
+        }
+    };
+
+    const handleEditPress = () => {
+        triggerHaptic('impactLight');
+    };
+
+    const handleToggleSound = (val) => {
+        triggerHaptic('impactLight');
+        setSoundOn(val);
+    };
+
+    const handleToggleNotif = (val) => {
+        triggerHaptic('impactLight');
+        setNotifOn(val);
+    };
+
+    const handleToggleDark = (val) => {
+        triggerHaptic('impactLight');
+        setDarkOn(val);
+    };
+
+    const handleHomePress = () => {
+        triggerHaptic('impactLight');
+        navigation.navigate('HomeScreen');
+    };
+
+    const handleRanksPress = () => {
+        triggerHaptic('impactLight');
+        navigation.navigate('LeaderBoardScreen');
+    };
+
+    const handleProfilePress = () => {
+        triggerHaptic('impactLight');
     };
 
     return (
         <SafeAreaView style={styles.safe}>
-            <StatusBar barStyle="light-content" backgroundColor={PURPLE} />
+            <StatusBar barStyle="light-content" backgroundColor={BG} />
+
+            <View style={styles.orbLayer} pointerEvents="none">
+                <FloatingOrb
+                    distance={14}
+                    duration={3200}
+                    style={[
+                        styles.orb,
+                        {
+                            top: -height * 0.03,
+                            left: -width * 0.18,
+                            width: width * 0.42,
+                            height: width * 0.42,
+                            backgroundColor: '#7f77dd',
+                            opacity: 0.38,
+                        },
+                    ]}
+                />
+                <FloatingOrb
+                    distance={12}
+                    duration={3600}
+                    style={[
+                        styles.orb,
+                        {
+                            top: height * 0.18,
+                            right: -width * 0.2,
+                            width: width * 0.4,
+                            height: width * 0.4,
+                            backgroundColor: '#5dcaa5',
+                            opacity: 0.3,
+                        },
+                    ]}
+                />
+                <FloatingOrb
+                    distance={10}
+                    duration={2800}
+                    style={[
+                        styles.orb,
+                        {
+                            bottom: height * 0.32,
+                            left: -width * 0.14,
+                            width: width * 0.28,
+                            height: width * 0.28,
+                            backgroundColor: '#f0997b',
+                            opacity: 0.26,
+                        },
+                    ]}
+                />
+                <FloatingOrb
+                    distance={12}
+                    duration={4000}
+                    style={[
+                        styles.orb,
+                        {
+                            bottom: -height * 0.02,
+                            right: -width * 0.16,
+                            width: width * 0.36,
+                            height: width * 0.36,
+                            backgroundColor: '#d4537e',
+                            opacity: 0.28,
+                        },
+                    ]}
+                />
+            </View>
 
             <ScrollView
                 contentContainerStyle={styles.scroll}
                 showsVerticalScrollIndicator={false}>
 
-                {/* Purple profile header */}
+                {/* Glass profile header */}
                 <View style={styles.profileHeader}>
-                    {/* Avatar + info row */}
                     <View style={styles.profileTop}>
                         <View style={styles.avatar}>
-                            <Text style={styles.avatarText}>TG</Text>
+                            {loadingUser ? (
+                                <ActivityIndicator size="small" color={TEXT_PRIMARY} />
+                            ) : (
+                                <Text style={styles.avatarText}>{getInitials(userInfo.name)}</Text>
+                            )}
                         </View>
                         <View style={styles.profileInfo}>
-                            <Text style={styles.profileName}>Tejas Garg</Text>
-                            <Text style={styles.profileSub}>@tejasvigarg · MCA 2026</Text>
+                            <Text style={styles.profileName}>
+                                {loadingUser ? 'Loading…' : userInfo.name}
+                            </Text>
+                            <Text style={styles.profileSub}>
+                                {loadingUser ? '' : userInfo.email}
+                            </Text>
                         </View>
-                        <TouchableOpacity style={styles.editBtn} activeOpacity={0.8}>
+                        <TouchableOpacity style={styles.editBtn} onPress={handleEditPress} activeOpacity={0.8}>
                             <Text style={styles.editBtnText}>Edit</Text>
                         </TouchableOpacity>
                     </View>
@@ -103,10 +331,10 @@ const ProfileScreen = ({ navigation }) => {
                         <Text style={styles.settingLabel}>Sound effects</Text>
                         <Switch
                             value={soundOn}
-                            onValueChange={setSoundOn}
-                            trackColor={{ false: '#E5E5E5', true: PURPLE }}
-                            thumbColor="#fff"
-                            ios_backgroundColor="#E5E5E5"
+                            onValueChange={handleToggleSound}
+                            trackColor={{ false: 'rgba(255,255,255,0.15)', true: ACCENT }}
+                            thumbColor="#f0efe9"
+                            ios_backgroundColor="rgba(255,255,255,0.15)"
                         />
                     </View>
 
@@ -114,10 +342,10 @@ const ProfileScreen = ({ navigation }) => {
                         <Text style={styles.settingLabel}>Notifications</Text>
                         <Switch
                             value={notifOn}
-                            onValueChange={setNotifOn}
-                            trackColor={{ false: '#E5E5E5', true: PURPLE }}
-                            thumbColor="#fff"
-                            ios_backgroundColor="#E5E5E5"
+                            onValueChange={handleToggleNotif}
+                            trackColor={{ false: 'rgba(255,255,255,0.15)', true: ACCENT }}
+                            thumbColor="#f0efe9"
+                            ios_backgroundColor="rgba(255,255,255,0.15)"
                         />
                     </View>
 
@@ -125,10 +353,10 @@ const ProfileScreen = ({ navigation }) => {
                         <Text style={styles.settingLabel}>Dark mode</Text>
                         <Switch
                             value={darkOn}
-                            onValueChange={setDarkOn}
-                            trackColor={{ false: '#E5E5E5', true: PURPLE }}
-                            thumbColor="#fff"
-                            ios_backgroundColor="#E5E5E5"
+                            onValueChange={handleToggleDark}
+                            trackColor={{ false: 'rgba(255,255,255,0.15)', true: ACCENT }}
+                            thumbColor="#f0efe9"
+                            ios_backgroundColor="rgba(255,255,255,0.15)"
                         />
                     </View>
                 </View>
@@ -137,14 +365,19 @@ const ProfileScreen = ({ navigation }) => {
                 <TouchableOpacity
                     style={styles.logoutBtn}
                     onPress={handleLogout}
+                    disabled={loggingOut}
                     activeOpacity={0.8}>
-                    <Text style={styles.logoutText}>Log out</Text>
+                    {loggingOut ? (
+                        <ActivityIndicator size="small" color="#FCA5A5" />
+                    ) : (
+                        <Text style={styles.logoutText}>Log out</Text>
+                    )}
                 </TouchableOpacity>
 
                 <View style={{ height: 100 }} />
             </ScrollView>
 
-            {/* Liquid glass bottom nav */}
+            {/* Glass bottom nav (dark themed) */}
             <View style={styles.navbarContainer}>
                 <View style={styles.glassShadow}>
                     <View style={styles.glassOuter}>
@@ -152,7 +385,7 @@ const ProfileScreen = ({ navigation }) => {
                         <View style={styles.glassFrost}>
                             <TouchableOpacity
                                 style={styles.navTab}
-                                onPress={() => navigation.navigate('HomeScreen')}
+                                onPress={handleHomePress}
                                 activeOpacity={0.7}>
                                 <Text style={styles.navIcon}>🏠</Text>
                                 <Text style={styles.navLabel}>Home</Text>
@@ -160,13 +393,16 @@ const ProfileScreen = ({ navigation }) => {
 
                             <TouchableOpacity
                                 style={styles.navTab}
-                                onPress={() => navigation.navigate('LeaderBoardScreen')}
+                                onPress={handleRanksPress}
                                 activeOpacity={0.7}>
                                 <Text style={styles.navIcon}>🏆</Text>
                                 <Text style={styles.navLabel}>Ranks</Text>
                             </TouchableOpacity>
 
-                            <TouchableOpacity style={styles.navTab} activeOpacity={0.7}>
+                            <TouchableOpacity
+                                style={styles.navTab}
+                                onPress={handleProfilePress}
+                                activeOpacity={0.7}>
                                 <Text style={styles.navIcon}>👤</Text>
                                 <Text style={[styles.navLabel, styles.navLabelActive]}>Profile</Text>
                             </TouchableOpacity>
@@ -179,12 +415,25 @@ const ProfileScreen = ({ navigation }) => {
 };
 
 const styles = StyleSheet.create({
-    safe: { flex: 1, backgroundColor: '#F5F5F5' },
+    safe: { flex: 1, backgroundColor: BG },
+    orbLayer: {
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+    },
+    orb: {
+        position: 'absolute',
+        borderRadius: 999,
+    },
     scroll: { paddingBottom: 20 },
 
     // ── Profile Header ────────────────────────────────────────────────────────────
     profileHeader: {
-        backgroundColor: PURPLE,
+        backgroundColor: 'rgba(127,119,221,0.14)',
+        borderBottomWidth: 0.5,
+        borderBottomColor: 'rgba(255,255,255,0.15)',
         paddingHorizontal: 20,
         paddingTop: 16,
         paddingBottom: 20,
@@ -199,56 +448,56 @@ const styles = StyleSheet.create({
         width: 52,
         height: 52,
         borderRadius: 26,
-        backgroundColor: 'rgba(255,255,255,0.2)',
+        backgroundColor: 'rgba(255,255,255,0.1)',
         alignItems: 'center',
         justifyContent: 'center',
-        borderWidth: 2,
-        borderColor: 'rgba(255,255,255,0.35)',
+        borderWidth: 0.5,
+        borderColor: 'rgba(255,255,255,0.3)',
     },
-    avatarText: { fontSize: 16, fontWeight: '700', color: '#fff' },
+    avatarText: { fontSize: 16, fontWeight: '700', color: TEXT_PRIMARY },
     profileInfo: { flex: 1 },
-    profileName: { fontSize: 16, fontWeight: '700', color: '#fff' },
-    profileSub: { fontSize: 11, color: 'rgba(255,255,255,0.65)', marginTop: 2 },
+    profileName: { fontSize: 16, fontWeight: '700', color: TEXT_PRIMARY },
+    profileSub: { fontSize: 11, color: TEXT_MUTED, marginTop: 2 },
     editBtn: {
-        backgroundColor: 'rgba(255,255,255,0.18)',
-        borderWidth: 1,
-        borderColor: 'rgba(255,255,255,0.35)',
+        backgroundColor: 'rgba(255,255,255,0.08)',
+        borderWidth: 0.5,
+        borderColor: 'rgba(255,255,255,0.3)',
         borderRadius: 8,
         paddingHorizontal: 14,
         paddingVertical: 6,
     },
-    editBtnText: { fontSize: 12, fontWeight: '600', color: '#fff' },
+    editBtnText: { fontSize: 12, fontWeight: '600', color: TEXT_PRIMARY },
 
     profileStats: {
         flexDirection: 'row',
-        backgroundColor: 'rgba(255,255,255,0.12)',
+        backgroundColor: 'rgba(255,255,255,0.06)',
         borderRadius: 12,
         overflow: 'hidden',
     },
     pStat: { flex: 1, alignItems: 'center', paddingVertical: 12 },
     pStatBorder: {
-        borderRightWidth: 1,
-        borderRightColor: 'rgba(255,255,255,0.2)',
+        borderRightWidth: 0.5,
+        borderRightColor: 'rgba(255,255,255,0.15)',
     },
-    pStatVal: { fontSize: 16, fontWeight: '700', color: '#fff' },
-    pStatLbl: { fontSize: 10, color: 'rgba(255,255,255,0.6)', marginTop: 2 },
+    pStatVal: { fontSize: 16, fontWeight: '700', color: TEXT_PRIMARY },
+    pStatLbl: { fontSize: 10, color: TEXT_MUTED, marginTop: 2 },
 
     // ── Cards ─────────────────────────────────────────────────────────────────────
     card: {
-        backgroundColor: '#fff',
+        backgroundColor: 'rgba(255,255,255,0.06)',
         borderRadius: 16,
         marginHorizontal: 16,
         marginTop: 14,
         paddingHorizontal: 16,
         paddingTop: 14,
         paddingBottom: 4,
-        borderWidth: 1,
-        borderColor: '#F0F0F0',
+        borderWidth: 0.5,
+        borderColor: 'rgba(255,255,255,0.15)',
     },
     cardTitle: {
         fontSize: 14,
         fontWeight: '700',
-        color: '#111',
+        color: TEXT_PRIMARY,
         marginBottom: 8,
     },
 
@@ -257,38 +506,38 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         paddingVertical: 11,
-        borderBottomWidth: 1,
-        borderBottomColor: '#F5F5F5',
+        borderBottomWidth: 0.5,
+        borderBottomColor: 'rgba(255,255,255,0.1)',
         gap: 8,
     },
-    histCat: { flex: 1, fontSize: 13, fontWeight: '600', color: '#222' },
-    histScore: { fontSize: 12, fontWeight: '600', color: PURPLE },
-    histDate: { fontSize: 11, color: '#ccc', width: 60, textAlign: 'right' },
+    histCat: { flex: 1, fontSize: 13, fontWeight: '600', color: TEXT_PRIMARY },
+    histScore: { fontSize: 12, fontWeight: '600', color: '#CECBF6' },
+    histDate: { fontSize: 11, color: TEXT_MUTED, width: 60, textAlign: 'right' },
 
     // Settings rows
     settingRow: {
         flexDirection: 'row',
         alignItems: 'center',
         paddingVertical: 12,
-        borderBottomWidth: 1,
-        borderBottomColor: '#F5F5F5',
+        borderBottomWidth: 0.5,
+        borderBottomColor: 'rgba(255,255,255,0.1)',
     },
-    settingLabel: { flex: 1, fontSize: 13, color: '#333', fontWeight: '500' },
+    settingLabel: { flex: 1, fontSize: 13, color: TEXT_PRIMARY, fontWeight: '500' },
 
     // Logout
     logoutBtn: {
-        backgroundColor: '#FEF2F2',
+        backgroundColor: 'rgba(239,68,68,0.14)',
         borderRadius: 14,
         marginHorizontal: 16,
         marginTop: 14,
         paddingVertical: 14,
         alignItems: 'center',
-        borderWidth: 1,
-        borderColor: '#FEE2E2',
+        borderWidth: 0.5,
+        borderColor: 'rgba(239,68,68,0.4)',
     },
-    logoutText: { fontSize: 14, fontWeight: '700', color: '#DC2626' },
+    logoutText: { fontSize: 14, fontWeight: '700', color: '#FCA5A5' },
 
-    // ── Liquid Glass Navbar ───────────────────────────────────────────────────────
+    // ── Glass Navbar (dark themed) ───────────────────────────────────────────────
     navbarContainer: {
         position: 'absolute',
         bottom: 0, left: 0, right: 0,
@@ -298,24 +547,24 @@ const styles = StyleSheet.create({
     },
     glassShadow: {
         borderRadius: 26,
-        shadowColor: PURPLE,
+        shadowColor: '#000000',
         shadowOffset: { width: 0, height: 10 },
-        shadowOpacity: 0.18,
+        shadowOpacity: 0.35,
         shadowRadius: 24,
         elevation: 16,
     },
     glassOuter: {
         borderRadius: 26,
-        borderWidth: 1,
-        borderColor: 'rgba(124,58,237,0.18)',
+        borderWidth: 0.5,
+        borderColor: 'rgba(255,255,255,0.18)',
         overflow: 'hidden',
-        backgroundColor: 'rgba(255,255,255,0.15)',
+        backgroundColor: 'rgba(255,255,255,0.06)',
     },
     shimmerLine: {
         position: 'absolute',
         top: 0, left: 16, right: 16,
         height: 1,
-        backgroundColor: 'rgba(255,255,255,0.95)',
+        backgroundColor: 'rgba(255,255,255,0.35)',
         borderRadius: 99,
         zIndex: 10,
     },
@@ -325,12 +574,12 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         paddingVertical: 10,
         paddingHorizontal: 10,
-        backgroundColor: 'rgba(255,255,255,0.82)',
+        backgroundColor: 'rgba(26,29,36,0.75)',
     },
     navTab: { flex: 1, alignItems: 'center', paddingVertical: 4, gap: 3 },
     navIcon: { fontSize: 21 },
-    navLabel: { fontSize: 11, color: '#AAAAAA', fontWeight: '500' },
-    navLabelActive: { color: PURPLE, fontWeight: '700' },
+    navLabel: { fontSize: 11, color: TEXT_MUTED, fontWeight: '500' },
+    navLabelActive: { color: '#CECBF6', fontWeight: '700' },
 });
 
 export default ProfileScreen;

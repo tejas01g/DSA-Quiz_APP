@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
     View,
     Text,
@@ -7,34 +7,165 @@ import {
     StatusBar,
     ScrollView,
     Platform,
+    Animated,
+    useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import HapticFeedback from 'react-native-haptic-feedback';
 
-const PURPLE = '#7C3AED';
-const PURPLE_LIGHT = '#F3F0FF';
+const BG = '#1a1d24';
+const TEXT_PRIMARY = '#f0efe9';
+const TEXT_MUTED = 'rgba(240,239,233,0.55)';
+const ACCENT = '#7f77dd';
+
+const hapticOptions = {
+    enableVibrateFallback: true,
+    ignoreAndroidSystemSettings: false,
+};
+
+const triggerHaptic = (type = 'impactLight') => {
+    HapticFeedback.trigger(type, hapticOptions);
+};
 
 // ── Mock leaderboard data (replace with Firestore later) ──────────────────────
 const MOCK_TOP3 = [
-    { rank: 2, initials: 'RK', name: 'Rahul K.', pts: 720, color: '#E6F1FB', textColor: '#185FA5' },
-    { rank: 1, initials: 'TG', name: 'You', pts: 850, color: PURPLE, textColor: '#fff', isMe: true },
-    { rank: 3, initials: 'AS', name: 'Ankit S.', pts: 610, color: '#ECFDF5', textColor: '#065F46' },
+    { rank: 2, initials: 'RK', name: 'Rahul K.', pts: 720, color: 'rgba(55,138,221,0.16)', textColor: '#85B7EB' },
+    { rank: 1, initials: 'TG', name: 'You', pts: 850, color: ACCENT, textColor: '#fff', isMe: true },
+    { rank: 3, initials: 'AS', name: 'Ankit S.', pts: 610, color: 'rgba(29,158,117,0.16)', textColor: '#5DCAA5' },
 ];
 const MOCK_REST = [
-    { rank: 4, initials: 'PV', name: 'Priya V.', pts: 580, avatarBg: '#FEF2F2', avatarText: '#991B1B' },
-    { rank: 5, initials: 'SK', name: 'Shiv K.', pts: 540, avatarBg: '#ECFDF5', avatarText: '#065F46' },
-    { rank: 6, initials: 'MR', name: 'Mohan R.', pts: 490, avatarBg: PURPLE_LIGHT, avatarText: PURPLE },
+    { rank: 4, initials: 'PV', name: 'Priya V.', pts: 580, avatarBg: 'rgba(239,68,68,0.16)', avatarText: '#FCA5A5' },
+    { rank: 5, initials: 'SK', name: 'Shiv K.', pts: 540, avatarBg: 'rgba(29,158,117,0.16)', avatarText: '#5DCAA5' },
+    { rank: 6, initials: 'MR', name: 'Mohan R.', pts: 490, avatarBg: 'rgba(127,119,221,0.16)', avatarText: '#CECBF6' },
 ];
 const FILTERS = ['All', 'Arrays', 'Trees', 'DP'];
 const PODIUM_HEIGHTS = { 1: 70, 2: 50, 3: 36 }; // rank → bar height
 
+// ── Floating orb background (matches other screens) ──────────────────────────────
+const useFloat = (distance, duration) => {
+    const anim = useRef(new Animated.Value(0)).current;
+
+    useEffect(() => {
+        const loop = Animated.loop(
+            Animated.sequence([
+                Animated.timing(anim, {
+                    toValue: 1,
+                    duration,
+                    useNativeDriver: true,
+                }),
+                Animated.timing(anim, {
+                    toValue: 0,
+                    duration,
+                    useNativeDriver: true,
+                }),
+            ])
+        );
+        loop.start();
+        return () => loop.stop();
+    }, [anim, duration]);
+
+    return anim.interpolate({
+        inputRange: [0, 1],
+        outputRange: [0, distance],
+    });
+};
+
+const FloatingOrb = ({ style, distance = 14, duration = 3000 }) => {
+    const translateY = useFloat(distance, duration);
+    return <Animated.View style={[style, { transform: [{ translateY }] }]} />;
+};
+
 const LeaderboardScreen = ({ navigation }) => {
+    const { width, height } = useWindowDimensions();
     const [activeFilter, setActiveFilter] = useState('All');
+
+    const handleFilterPress = (f) => {
+        triggerHaptic('impactLight');
+        setActiveFilter(f);
+    };
+
+    const handleHomePress = () => {
+        triggerHaptic('impactLight');
+        navigation.navigate('HomeScreen');
+    };
+
+    const handleRanksPress = () => {
+        triggerHaptic('impactLight');
+    };
+
+    const handleProfilePress = () => {
+        triggerHaptic('impactLight');
+        navigation.navigate('ProfileScreen');
+    };
 
     return (
         <SafeAreaView style={styles.safe}>
-            <StatusBar barStyle="light-content" backgroundColor={PURPLE} />
+            <StatusBar barStyle="light-content" backgroundColor={BG} />
 
-            {/* Purple header */}
+            <View style={styles.orbLayer} pointerEvents="none">
+                <FloatingOrb
+                    distance={14}
+                    duration={3200}
+                    style={[
+                        styles.orb,
+                        {
+                            top: -height * 0.03,
+                            left: -width * 0.18,
+                            width: width * 0.42,
+                            height: width * 0.42,
+                            backgroundColor: '#7f77dd',
+                            opacity: 0.38,
+                        },
+                    ]}
+                />
+                <FloatingOrb
+                    distance={12}
+                    duration={3600}
+                    style={[
+                        styles.orb,
+                        {
+                            top: height * 0.16,
+                            right: -width * 0.2,
+                            width: width * 0.4,
+                            height: width * 0.4,
+                            backgroundColor: '#5dcaa5',
+                            opacity: 0.3,
+                        },
+                    ]}
+                />
+                <FloatingOrb
+                    distance={10}
+                    duration={2800}
+                    style={[
+                        styles.orb,
+                        {
+                            bottom: height * 0.3,
+                            left: -width * 0.14,
+                            width: width * 0.28,
+                            height: width * 0.28,
+                            backgroundColor: '#f0997b',
+                            opacity: 0.26,
+                        },
+                    ]}
+                />
+                <FloatingOrb
+                    distance={12}
+                    duration={4000}
+                    style={[
+                        styles.orb,
+                        {
+                            bottom: -height * 0.02,
+                            right: -width * 0.16,
+                            width: width * 0.36,
+                            height: width * 0.36,
+                            backgroundColor: '#d4537e',
+                            opacity: 0.28,
+                        },
+                    ]}
+                />
+            </View>
+
+            {/* Glass header */}
             <View style={styles.header}>
                 <Text style={styles.headerTitle}>Leaderboard</Text>
                 <Text style={styles.headerSub}>Top performers this week</Text>
@@ -54,7 +185,7 @@ const LeaderboardScreen = ({ navigation }) => {
                         <TouchableOpacity
                             key={f}
                             style={[styles.filterPill, activeFilter === f && styles.filterPillActive]}
-                            onPress={() => setActiveFilter(f)}
+                            onPress={() => handleFilterPress(f)}
                             activeOpacity={0.7}>
                             <Text style={[styles.filterText, activeFilter === f && styles.filterTextActive]}>
                                 {f}
@@ -82,14 +213,14 @@ const LeaderboardScreen = ({ navigation }) => {
                                 styles.podBar,
                                 {
                                     height: PODIUM_HEIGHTS[user.rank],
-                                    backgroundColor: user.isMe ? PURPLE : user.color,
+                                    backgroundColor: user.isMe ? ACCENT : user.color,
                                 },
                             ]} />
                             {/* Name + pts */}
-                            <Text style={[styles.podName, user.isMe && { color: PURPLE, fontWeight: '700' }]}>
+                            <Text style={[styles.podName, user.isMe && { color: '#CECBF6', fontWeight: '700' }]}>
                                 {user.name}
                             </Text>
-                            <Text style={[styles.podPts, user.isMe && { color: PURPLE }]}>
+                            <Text style={[styles.podPts, user.isMe && { color: '#CECBF6' }]}>
                                 {user.pts} pts
                             </Text>
                         </View>
@@ -126,7 +257,7 @@ const LeaderboardScreen = ({ navigation }) => {
                 <View style={{ height: 100 }} />
             </ScrollView>
 
-            {/* Liquid glass bottom nav */}
+            {/* Glass bottom nav (dark themed) */}
             <View style={styles.navbarContainer}>
                 <View style={styles.glassShadow}>
                     <View style={styles.glassOuter}>
@@ -134,20 +265,23 @@ const LeaderboardScreen = ({ navigation }) => {
                         <View style={styles.glassFrost}>
                             <TouchableOpacity
                                 style={styles.navTab}
-                                onPress={() => navigation.navigate('HomeScreen')}
+                                onPress={handleHomePress}
                                 activeOpacity={0.7}>
                                 <Text style={styles.navIcon}>🏠</Text>
                                 <Text style={styles.navLabel}>Home</Text>
                             </TouchableOpacity>
 
-                            <TouchableOpacity style={styles.navTab} activeOpacity={0.7}>
+                            <TouchableOpacity
+                                style={styles.navTab}
+                                onPress={handleRanksPress}
+                                activeOpacity={0.7}>
                                 <Text style={styles.navIcon}>🏆</Text>
                                 <Text style={[styles.navLabel, styles.navLabelActive]}>Ranks</Text>
                             </TouchableOpacity>
 
                             <TouchableOpacity
                                 style={styles.navTab}
-                                onPress={() => navigation.navigate('ProfileScreen')}
+                                onPress={handleProfilePress}
                                 activeOpacity={0.7}>
                                 <Text style={styles.navIcon}>👤</Text>
                                 <Text style={styles.navLabel}>Profile</Text>
@@ -161,15 +295,28 @@ const LeaderboardScreen = ({ navigation }) => {
 };
 
 const styles = StyleSheet.create({
-    safe: { flex: 1, backgroundColor: '#F9F9F9' },
+    safe: { flex: 1, backgroundColor: BG },
+    orbLayer: {
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+    },
+    orb: {
+        position: 'absolute',
+        borderRadius: 999,
+    },
     header: {
-        backgroundColor: PURPLE,
+        backgroundColor: 'rgba(127,119,221,0.14)',
+        borderBottomWidth: 0.5,
+        borderBottomColor: 'rgba(255,255,255,0.15)',
         paddingHorizontal: 20,
         paddingTop: 16,
         paddingBottom: 20,
     },
-    headerTitle: { fontSize: 20, fontWeight: '700', color: '#fff' },
-    headerSub: { fontSize: 12, color: 'rgba(255,255,255,.65)', marginTop: 3 },
+    headerTitle: { fontSize: 20, fontWeight: '700', color: TEXT_PRIMARY },
+    headerSub: { fontSize: 12, color: TEXT_MUTED, marginTop: 3 },
 
     scroll: { paddingTop: 0 },
 
@@ -180,12 +327,12 @@ const styles = StyleSheet.create({
         paddingHorizontal: 16,
         paddingVertical: 7,
         borderRadius: 99,
-        borderWidth: 1,
-        borderColor: '#E5E5E5',
-        backgroundColor: '#fff',
+        borderWidth: 0.5,
+        borderColor: 'rgba(255,255,255,0.15)',
+        backgroundColor: 'rgba(255,255,255,0.06)',
     },
-    filterPillActive: { backgroundColor: PURPLE, borderColor: PURPLE },
-    filterText: { fontSize: 13, color: '#888', fontWeight: '500' },
+    filterPillActive: { backgroundColor: ACCENT, borderColor: ACCENT },
+    filterText: { fontSize: 13, color: TEXT_MUTED, fontWeight: '500' },
     filterTextActive: { color: '#fff', fontWeight: '700' },
 
     // Podium
@@ -208,26 +355,26 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
         marginBottom: 6,
         borderWidth: 2,
-        borderColor: '#fff',
+        borderColor: 'rgba(255,255,255,0.2)',
     },
-    podAvatarMe: { width: 42, height: 42, borderRadius: 21, borderColor: PURPLE },
+    podAvatarMe: { width: 42, height: 42, borderRadius: 21, borderColor: ACCENT },
     podAvatarText: { fontSize: 11, fontWeight: '700' },
     podBar: { width: '100%', borderRadius: 8, marginBottom: 0 },
     podName: {
         fontSize: 11,
         fontWeight: '500',
-        color: '#444',
+        color: TEXT_PRIMARY,
         marginTop: 6,
         textAlign: 'center',
     },
-    podPts: { fontSize: 10, color: '#aaa', textAlign: 'center' },
+    podPts: { fontSize: 10, color: TEXT_MUTED, textAlign: 'center' },
 
     // List
     listCard: {
-        backgroundColor: '#fff',
+        backgroundColor: 'rgba(255,255,255,0.06)',
         borderRadius: 16,
-        borderWidth: 1,
-        borderColor: '#F0F0F0',
+        borderWidth: 0.5,
+        borderColor: 'rgba(255,255,255,0.15)',
         marginHorizontal: 20,
         paddingHorizontal: 14,
         marginBottom: 12,
@@ -236,11 +383,11 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         paddingVertical: 12,
-        borderBottomWidth: 1,
-        borderBottomColor: '#F5F5F5',
+        borderBottomWidth: 0.5,
+        borderBottomColor: 'rgba(255,255,255,0.1)',
         gap: 10,
     },
-    lbRank: { fontSize: 13, fontWeight: '700', color: PURPLE, width: 28 },
+    lbRank: { fontSize: 13, fontWeight: '700', color: '#CECBF6', width: 28 },
     lbAvatar: {
         width: 32,
         height: 32,
@@ -249,23 +396,25 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
     },
     lbAvatarText: { fontSize: 11, fontWeight: '700' },
-    lbName: { flex: 1, fontSize: 13, fontWeight: '600', color: '#222' },
-    lbScore: { fontSize: 13, fontWeight: '700', color: PURPLE },
+    lbName: { flex: 1, fontSize: 13, fontWeight: '600', color: TEXT_PRIMARY },
+    lbScore: { fontSize: 13, fontWeight: '700', color: '#CECBF6' },
 
     // My rank strip
     myRankStrip: {
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: PURPLE_LIGHT,
+        backgroundColor: 'rgba(127,119,221,0.14)',
         borderRadius: 12,
+        borderWidth: 0.5,
+        borderColor: 'rgba(127,119,221,0.4)',
         marginHorizontal: 20,
         paddingHorizontal: 16,
         paddingVertical: 12,
     },
-    myRankLabel: { flex: 1, fontSize: 13, fontWeight: '600', color: '#5B21B6' },
-    myRankVal: { fontSize: 18, fontWeight: '700', color: PURPLE },
+    myRankLabel: { flex: 1, fontSize: 13, fontWeight: '600', color: '#CECBF6' },
+    myRankVal: { fontSize: 18, fontWeight: '700', color: '#CECBF6' },
 
-    // Liquid Glass Navbar
+    // Glass Navbar (dark themed)
     navbarContainer: {
         position: 'absolute',
         bottom: 0, left: 0, right: 0,
@@ -275,24 +424,24 @@ const styles = StyleSheet.create({
     },
     glassShadow: {
         borderRadius: 26,
-        shadowColor: PURPLE,
+        shadowColor: '#000000',
         shadowOffset: { width: 0, height: 10 },
-        shadowOpacity: 0.18,
+        shadowOpacity: 0.35,
         shadowRadius: 24,
         elevation: 16,
     },
     glassOuter: {
         borderRadius: 26,
-        borderWidth: 1,
-        borderColor: 'rgba(124,58,237,0.18)',
+        borderWidth: 0.5,
+        borderColor: 'rgba(255,255,255,0.18)',
         overflow: 'hidden',
-        backgroundColor: 'rgba(255,255,255,0.15)',
+        backgroundColor: 'rgba(255,255,255,0.06)',
     },
     shimmerLine: {
         position: 'absolute',
         top: 0, left: 16, right: 16,
         height: 1,
-        backgroundColor: 'rgba(255,255,255,0.95)',
+        backgroundColor: 'rgba(255,255,255,0.35)',
         borderRadius: 99,
         zIndex: 10,
     },
@@ -302,12 +451,12 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         paddingVertical: 10,
         paddingHorizontal: 10,
-        backgroundColor: 'rgba(255,255,255,0.82)',
+        backgroundColor: 'rgba(26,29,36,0.75)',
     },
     navTab: { flex: 1, alignItems: 'center', paddingVertical: 4, gap: 3 },
     navIcon: { fontSize: 21 },
-    navLabel: { fontSize: 11, color: '#AAAAAA', fontWeight: '500' },
-    navLabelActive: { color: PURPLE, fontWeight: '700' },
+    navLabel: { fontSize: 11, color: TEXT_MUTED, fontWeight: '500' },
+    navLabelActive: { color: '#CECBF6', fontWeight: '700' },
 });
 
 export default LeaderboardScreen;

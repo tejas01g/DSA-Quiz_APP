@@ -364,4 +364,4 @@ const styles = StyleSheet.create({
     secondaryBtnText: { fontSize: 15, fontWeight: '600', color: TEXT_PRIMARY },
 });
 
-export default ResultScreen;
+export default ResultScreen; 
