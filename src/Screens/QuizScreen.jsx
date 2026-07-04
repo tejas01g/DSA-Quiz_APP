@@ -4,10 +4,13 @@ import {
     Text,
     TouchableOpacity,
     StyleSheet,
-    SafeAreaView,
     StatusBar,
+    Animated,
+    useWindowDimensions,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import Sound from 'react-native-sound';
+import HapticFeedback from 'react-native-haptic-feedback';
 
 import arraysData from '../data/arrays.json';
 
@@ -15,14 +18,31 @@ const DATA_MAP = {
     arrays: arraysData,
 };
 
-const PURPLE = '#7C3AED';
-const PURPLE_LIGHT = '#F3F0FF';
-const CORRECT_BG = '#F0FDF4';
+const BG = '#1a1d24';
+const TEXT_PRIMARY = '#f0efe9';
+const TEXT_MUTED = 'rgba(240,239,233,0.55)';
+const ACCENT = '#7f77dd';
+const ACCENT_LIGHT = 'rgba(127,119,221,0.16)';
+const ACCENT_RING_INACTIVE = 'rgba(127,119,221,0.22)';
+
+const CORRECT_BG = 'rgba(34,197,94,0.14)';
 const CORRECT_BDR = '#22C55E';
-const WRONG_BG = '#FEF2F2';
+const CORRECT_TEXT = '#86EFAC';
+const WRONG_BG = 'rgba(239,68,68,0.14)';
 const WRONG_BDR = '#EF4444';
+const WRONG_TEXT = '#FCA5A5';
+
 const TIMER_MAX = 5;
 const LETTERS = ['A', 'B', 'C', 'D'];
+
+const hapticOptions = {
+    enableVibrateFallback: true,
+    ignoreAndroidSystemSettings: false,
+};
+
+const triggerHaptic = (type = 'impactLight') => {
+    HapticFeedback.trigger(type, hapticOptions);
+};
 
 // Enable playback in silence mode (iOS) — safe to call once at module level
 Sound.setCategory('Playback');
@@ -30,37 +50,62 @@ Sound.setCategory('Playback');
 const pickQuestions = (data, n = 8) =>
     [...data].sort(() => Math.random() - 0.5).slice(0, Math.min(n, data.length));
 
+// ── Floating orb background (matches Login/Signup/Home) ─────────────────────────
+const useFloat = (distance, duration) => {
+    const anim = useRef(new Animated.Value(0)).current;
+
+    useEffect(() => {
+        const loop = Animated.loop(
+            Animated.sequence([
+                Animated.timing(anim, {
+                    toValue: 1,
+                    duration,
+                    useNativeDriver: true,
+                }),
+                Animated.timing(anim, {
+                    toValue: 0,
+                    duration,
+                    useNativeDriver: true,
+                }),
+            ])
+        );
+        loop.start();
+        return () => loop.stop();
+    }, [anim, duration]);
+
+    return anim.interpolate({
+        inputRange: [0, 1],
+        outputRange: [0, distance],
+    });
+};
+
+const FloatingOrb = ({ style, distance = 14, duration = 3000 }) => {
+    const translateY = useFloat(distance, duration);
+    return <Animated.View style={[style, { transform: [{ translateY }] }]} />;
+};
+
 // ── Pure RN circular timer using border trick ──────────────────────────────────
 // We render a full circle, then overlay a white arc that shrinks as time passes.
 // No SVG, no external packages — works on Android & iOS.
 const CircularTimer = ({ timeLeft, total }) => {
     const pct = timeLeft / total;          // 1.0 → 0.0
     const isRed = timeLeft <= 2;
-    const color = isRed ? '#EF4444' : PURPLE;
-    const SIZE = 68;
-    const HALF = SIZE / 2;
+    const color = isRed ? '#EF4444' : ACCENT;
     const THICK = 5;
 
-    // We fake the ring using 4 quarter-circle Views clipped with overflow:hidden.
-    // Each quadrant is either filled (active) or empty (consumed).
-    // Simpler approach: use borderWidth with selective colors.
-    // borderTopColor, borderRightColor, borderBottomColor, borderLeftColor
-    // At pct=1 → all sides purple
-    // At pct=0.75 → 3 sides purple, 1 light
-    // etc.
     const getBorderColors = () => {
         if (pct > 0.75) return { top: color, right: color, bottom: color, left: color };
-        if (pct > 0.5) return { top: PURPLE_LIGHT, right: color, bottom: color, left: color };
-        if (pct > 0.25) return { top: PURPLE_LIGHT, right: PURPLE_LIGHT, bottom: color, left: color };
-        if (pct > 0) return { top: PURPLE_LIGHT, right: PURPLE_LIGHT, bottom: PURPLE_LIGHT, left: color };
-        return { top: PURPLE_LIGHT, right: PURPLE_LIGHT, bottom: PURPLE_LIGHT, left: PURPLE_LIGHT };
+        if (pct > 0.5) return { top: ACCENT_RING_INACTIVE, right: color, bottom: color, left: color };
+        if (pct > 0.25) return { top: ACCENT_RING_INACTIVE, right: ACCENT_RING_INACTIVE, bottom: color, left: color };
+        if (pct > 0) return { top: ACCENT_RING_INACTIVE, right: ACCENT_RING_INACTIVE, bottom: ACCENT_RING_INACTIVE, left: color };
+        return { top: ACCENT_RING_INACTIVE, right: ACCENT_RING_INACTIVE, bottom: ACCENT_RING_INACTIVE, left: ACCENT_RING_INACTIVE };
     };
 
     const bc = getBorderColors();
 
     return (
         <View style={timerStyles.wrap}>
-            {/* Ring using border trick */}
+            <View style={timerStyles.glassBase} />
             <View style={[
                 timerStyles.ring,
                 {
@@ -72,7 +117,6 @@ const CircularTimer = ({ timeLeft, total }) => {
                     transform: [{ rotate: '-45deg' }],
                 },
             ]} />
-            {/* Number on top */}
             <Text style={[timerStyles.num, isRed && { color: '#EF4444' }]}>
                 {timeLeft}
             </Text>
@@ -82,10 +126,19 @@ const CircularTimer = ({ timeLeft, total }) => {
 
 const timerStyles = StyleSheet.create({
     wrap: {
-        width: 68,
-        height: 68,
+        width: 76,
+        height: 76,
         alignItems: 'center',
         justifyContent: 'center',
+    },
+    glassBase: {
+        position: 'absolute',
+        width: 76,
+        height: 76,
+        borderRadius: 38,
+        backgroundColor: 'rgba(255,255,255,0.06)',
+        borderWidth: 0.5,
+        borderColor: 'rgba(255,255,255,0.15)',
     },
     ring: {
         position: 'absolute',
@@ -97,12 +150,13 @@ const timerStyles = StyleSheet.create({
     num: {
         fontSize: 22,
         fontWeight: '700',
-        color: PURPLE,
+        color: TEXT_PRIMARY,
     },
 });
 
 // ── Main QuizScreen ────────────────────────────────────────────────────────────
 const QuizScreen = ({ route, navigation }) => {
+    const { width, height } = useWindowDimensions();
     const { category = 'arrays' } = route?.params || {};
     const allQuestions = DATA_MAP[category] || arraysData;
 
@@ -177,6 +231,7 @@ const QuizScreen = ({ route, navigation }) => {
     }, [qIndex]);
 
     const onTimeout = () => {
+        triggerHaptic('notificationWarning');
         setAnswered(true);
         setChosen(null);
         playWrong();
@@ -191,7 +246,14 @@ const QuizScreen = ({ route, navigation }) => {
         clearInterval(timerRef.current);
 
         const isCorrect = idx === currentQ.ans;
-        isCorrect ? playCorrect() : playWrong();
+
+        if (isCorrect) {
+            triggerHaptic('notificationSuccess');
+            playCorrect();
+        } else {
+            triggerHaptic('notificationError');
+            playWrong();
+        }
 
         const pts = isCorrect ? Math.max(1, timeLeft) : 0;
         const newScore = scoreRef.current + pts;
@@ -237,14 +299,14 @@ const QuizScreen = ({ route, navigation }) => {
     };
     const optLetterTextStyle = idx => {
         if (!answered) return styles.optLetterText;
-        if (idx === currentQ.ans) return [styles.optLetterText, { color: '#166534' }];
-        if (idx === chosen) return [styles.optLetterText, { color: '#991B1B' }];
+        if (idx === currentQ.ans) return [styles.optLetterText, { color: CORRECT_TEXT }];
+        if (idx === chosen) return [styles.optLetterText, { color: WRONG_TEXT }];
         return styles.optLetterText;
     };
     const optTextStyle = idx => {
         if (!answered) return styles.optText;
-        if (idx === currentQ.ans) return [styles.optText, { color: '#166534' }];
-        if (idx === chosen) return [styles.optText, { color: '#991B1B' }];
+        if (idx === currentQ.ans) return [styles.optText, { color: CORRECT_TEXT }];
+        if (idx === chosen) return [styles.optText, { color: WRONG_TEXT }];
         return styles.optText;
     };
 
@@ -288,12 +350,64 @@ const QuizScreen = ({ route, navigation }) => {
 
     return (
         <SafeAreaView style={styles.safe}>
-            <StatusBar barStyle="dark-content" backgroundColor="#fff" />
+            <StatusBar barStyle="light-content" backgroundColor={BG} />
+
+            <View style={styles.orbLayer} pointerEvents="none">
+                <FloatingOrb
+                    distance={14}
+                    duration={3200}
+                    style={[
+                        styles.orb,
+                        {
+                            top: -height * 0.03,
+                            right: -width * 0.2,
+                            width: width * 0.4,
+                            height: width * 0.4,
+                            backgroundColor: '#7f77dd',
+                            opacity: 0.35,
+                        },
+                    ]}
+                />
+                <FloatingOrb
+                    distance={12}
+                    duration={3600}
+                    style={[
+                        styles.orb,
+                        {
+                            top: height * 0.24,
+                            left: -width * 0.22,
+                            width: width * 0.38,
+                            height: width * 0.38,
+                            backgroundColor: '#5dcaa5',
+                            opacity: 0.28,
+                        },
+                    ]}
+                />
+                <FloatingOrb
+                    distance={12}
+                    duration={4000}
+                    style={[
+                        styles.orb,
+                        {
+                            bottom: height * 0.06,
+                            right: -width * 0.18,
+                            width: width * 0.34,
+                            height: width * 0.34,
+                            backgroundColor: '#d4537e',
+                            opacity: 0.26,
+                        },
+                    ]}
+                />
+            </View>
 
             {/* Top bar */}
             <View style={styles.topBar}>
-                <Text style={styles.qCounter}>Q {qIndex + 1} / {questions.length}</Text>
-                <Text style={styles.scoreText}>Score: {score}</Text>
+                <View style={styles.pill}>
+                    <Text style={styles.qCounter}>Q {qIndex + 1} / {questions.length}</Text>
+                </View>
+                <View style={styles.pill}>
+                    <Text style={styles.scoreText}>⭐ Score {score}</Text>
+                </View>
             </View>
 
             {/* Progress bar */}
@@ -309,8 +423,10 @@ const QuizScreen = ({ route, navigation }) => {
             {/* Body */}
             <View style={styles.body}>
                 {/* Category pill */}
-                <View style={styles.categoryPill}>
-                    <Text style={styles.categoryText}>{catLabel}</Text>
+                <View style={styles.categoryPillWrap}>
+                    <View style={styles.categoryPill}>
+                        <Text style={styles.categoryText}>{catLabel}</Text>
+                    </View>
                 </View>
 
                 {/* Question */}
@@ -347,7 +463,18 @@ const QuizScreen = ({ route, navigation }) => {
 const styles = StyleSheet.create({
     safe: {
         flex: 1,
-        backgroundColor: '#FFFFFF',
+        backgroundColor: BG,
+    },
+    orbLayer: {
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+    },
+    orb: {
+        position: 'absolute',
+        borderRadius: 999,
     },
     topBar: {
         flexDirection: 'row',
@@ -355,21 +482,29 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         paddingHorizontal: 20,
         paddingTop: 10,
-        paddingBottom: 6,
+        paddingBottom: 10,
+    },
+    pill: {
+        backgroundColor: 'rgba(255,255,255,0.06)',
+        borderWidth: 0.5,
+        borderColor: 'rgba(255,255,255,0.15)',
+        borderRadius: 999,
+        paddingHorizontal: 14,
+        paddingVertical: 6,
     },
     qCounter: {
         fontSize: 13,
-        color: '#AAAAAA',
+        color: TEXT_MUTED,
         fontWeight: '500',
     },
     scoreText: {
         fontSize: 13,
-        color: PURPLE,
+        color: '#FAC775',
         fontWeight: '700',
     },
     progressTrack: {
-        height: 4,
-        backgroundColor: PURPLE_LIGHT,
+        height: 6,
+        backgroundColor: 'rgba(255,255,255,0.08)',
         marginHorizontal: 20,
         borderRadius: 99,
         marginBottom: 20,
@@ -377,36 +512,42 @@ const styles = StyleSheet.create({
     },
     progressFill: {
         height: '100%',
-        backgroundColor: PURPLE,
+        backgroundColor: ACCENT,
         borderRadius: 99,
     },
     timerWrap: {
         alignItems: 'center',
-        marginBottom: 20,
+        marginBottom: 22,
     },
     body: {
         flex: 1,
         paddingHorizontal: 20,
     },
+    categoryPillWrap: {
+        alignItems: 'center',
+        marginBottom: 16,
+    },
     categoryPill: {
-        alignSelf: 'flex-start',
-        backgroundColor: PURPLE_LIGHT,
+        alignSelf: 'center',
+        backgroundColor: ACCENT_LIGHT,
+        borderWidth: 0.5,
+        borderColor: 'rgba(127,119,221,0.4)',
         borderRadius: 99,
-        paddingHorizontal: 14,
-        paddingVertical: 5,
-        marginBottom: 14,
+        paddingHorizontal: 16,
+        paddingVertical: 6,
     },
     categoryText: {
         fontSize: 12,
-        color: PURPLE,
+        color: '#CECBF6',
         fontWeight: '600',
     },
     questionText: {
-        fontSize: 17,
+        fontSize: 18,
         fontWeight: '600',
-        color: '#111111',
-        lineHeight: 26,
-        marginBottom: 22,
+        color: TEXT_PRIMARY,
+        lineHeight: 27,
+        marginBottom: 24,
+        textAlign: 'center',
     },
     optionsWrap: {
         gap: 10,
@@ -414,45 +555,47 @@ const styles = StyleSheet.create({
     opt: {
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: '#FFFFFF',
-        borderWidth: 1.5,
-        borderColor: '#EFEFEF',
+        backgroundColor: 'rgba(255,255,255,0.06)',
+        borderWidth: 0.5,
+        borderColor: 'rgba(255,255,255,0.15)',
         borderRadius: 14,
-        paddingVertical: 13,
-        paddingHorizontal: 14,
+        paddingVertical: 14,
+        paddingHorizontal: 16,
         gap: 12,
     },
     optCorrect: {
         backgroundColor: CORRECT_BG,
         borderColor: CORRECT_BDR,
+        borderWidth: 2,
     },
     optWrong: {
         backgroundColor: WRONG_BG,
         borderColor: WRONG_BDR,
+        borderWidth: 2,
     },
     optLetter: {
         width: 28,
         height: 28,
         borderRadius: 14,
-        backgroundColor: PURPLE_LIGHT,
+        backgroundColor: 'rgba(127,119,221,0.2)',
         alignItems: 'center',
         justifyContent: 'center',
         flexShrink: 0,
     },
     optLetterCorrect: {
-        backgroundColor: '#DCFCE7',
+        backgroundColor: 'rgba(34,197,94,0.25)',
     },
     optLetterWrong: {
-        backgroundColor: '#FEE2E2',
+        backgroundColor: 'rgba(239,68,68,0.25)',
     },
     optLetterText: {
         fontSize: 12,
         fontWeight: '700',
-        color: PURPLE,
+        color: '#CECBF6',
     },
     optText: {
         fontSize: 14,
-        color: '#333333',
+        color: TEXT_PRIMARY,
         fontWeight: '500',
         flex: 1,
     },
@@ -462,17 +605,20 @@ const styles = StyleSheet.create({
         paddingVertical: 12,
         paddingHorizontal: 16,
         alignItems: 'center',
+        borderWidth: 0.5,
     },
     feedbackCorrect: {
         backgroundColor: CORRECT_BG,
+        borderColor: CORRECT_BDR,
     },
     feedbackWrong: {
         backgroundColor: WRONG_BG,
+        borderColor: WRONG_BDR,
     },
     feedbackText: {
         fontSize: 14,
         fontWeight: '600',
-        color: '#374151',
+        color: TEXT_PRIMARY,
     },
 });
 
