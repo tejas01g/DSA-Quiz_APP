@@ -1,4 +1,4 @@
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useState } from 'react';
 import {
     View,
     Text,
@@ -8,9 +8,12 @@ import {
     ScrollView,
     Animated,
     useWindowDimensions,
+    ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import HapticFeedback from 'react-native-haptic-feedback';
+import firestore from '@react-native-firebase/firestore';
+import auth from '@react-native-firebase/auth';
 
 const BG = '#1a1d24';
 const TEXT_PRIMARY = '#f0efe9';
@@ -77,6 +80,52 @@ const ResultScreen = ({ route, navigation }) => {
     const total = questions.length;
     const accuracy = total > 0 ? Math.round((correct / total) * 100) : 0;
 
+    // ── Firestore save state ────────────────────────────────────────────────
+    const [saveStatus, setSaveStatus] = useState('saving'); // 'saving' | 'saved' | 'error' | 'no-auth'
+    const hasSavedRef = useRef(false); // guards against double-write on re-mount / StrictMode
+
+    useEffect(() => {
+        const saveResult = async () => {
+            if (hasSavedRef.current) return;
+            hasSavedRef.current = true;
+
+            const user = auth().currentUser;
+            if (!user) {
+                setSaveStatus('no-auth');
+                return;
+            }
+
+            try {
+                await firestore()
+                    .collection('users')
+                    .doc(user.uid)
+                    .collection('quizResults')
+                    .add({
+                        category,
+                        score,
+                        correct,
+                        wrong,
+                        skipped,
+                        total,
+                        accuracy,
+                        answers: questions.map((q, idx) => ({
+                            questionId: q.id,
+                            correct: !!results[idx]?.correct,
+                            skipped: !!results[idx]?.skipped,
+                        })),
+                        createdAt: firestore.FieldValue.serverTimestamp(),
+                    });
+                setSaveStatus('saved');
+            } catch (err) {
+                console.error('Failed to save quiz result:', err);
+                setSaveStatus('error');
+            }
+        };
+
+        saveResult();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []); // run once on mount
+
     const getEmoji = () => {
         if (accuracy >= 90) return '🔥';
         if (accuracy >= 70) return '🎉';
@@ -94,6 +143,39 @@ const ResultScreen = ({ route, navigation }) => {
     const handleBackHome = () => {
         triggerHaptic('impactLight');
         navigation.navigate('HomeScreen');
+    };
+
+    const renderSaveStatus = () => {
+        if (saveStatus === 'saving') {
+            return (
+                <View style={styles.saveRow}>
+                    <ActivityIndicator size="small" color={TEXT_MUTED} />
+                    <Text style={styles.saveText}>Saving result…</Text>
+                </View>
+            );
+        }
+        if (saveStatus === 'saved') {
+            return (
+                <View style={styles.saveRow}>
+                    <Text style={[styles.saveText, { color: GREEN_TEXT }]}>✓ Result saved</Text>
+                </View>
+            );
+        }
+        if (saveStatus === 'no-auth') {
+            return (
+                <View style={styles.saveRow}>
+                    <Text style={[styles.saveText, { color: AMBER_TEXT }]}>
+                        Sign in to save your results
+                    </Text>
+                </View>
+            );
+        }
+        // error
+        return (
+            <View style={styles.saveRow}>
+                <Text style={[styles.saveText, { color: RED_TEXT }]}>Couldn't save result</Text>
+            </View>
+        );
     };
 
     return (
@@ -179,6 +261,7 @@ const ResultScreen = ({ route, navigation }) => {
                     <Text style={styles.heroScore}>{correct} / {total}</Text>
                     <Text style={styles.heroPoints}>{score} points earned</Text>
                     <Text style={styles.heroAcc}>{accuracy}% accuracy</Text>
+                    {renderSaveStatus()}
                 </View>
 
                 {/* Correct / Wrong / Skipped */}
@@ -291,6 +374,18 @@ const styles = StyleSheet.create({
     heroPoints: { fontSize: 14, fontWeight: '600', color: '#CECBF6', marginBottom: 2 },
     heroAcc: { fontSize: 12, color: TEXT_MUTED },
 
+    saveRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        marginTop: 12,
+    },
+    saveText: {
+        fontSize: 12,
+        color: TEXT_MUTED,
+        fontWeight: '600',
+    },
+
     statsRow: {
         flexDirection: 'row',
         backgroundColor: 'rgba(255,255,255,0.06)',
@@ -364,4 +459,4 @@ const styles = StyleSheet.create({
     secondaryBtnText: { fontSize: 15, fontWeight: '600', color: TEXT_PRIMARY },
 });
 
-export default ResultScreen; 
+export default ResultScreen;

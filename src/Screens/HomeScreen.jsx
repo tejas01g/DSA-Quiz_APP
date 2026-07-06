@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import HapticFeedback from 'react-native-haptic-feedback';
+import { subscribeToUserQuizStats } from '../services/Firestoreservice'; // NEW
 
 const CATEGORIES = [
     { id: 'arrays', name: 'Arrays', icon: '📦', count: 8 },
@@ -71,6 +72,14 @@ const FloatingOrb = ({ style, distance = 14, duration = 3000 }) => {
 const HomeScreen = ({ navigation }) => {
     const { width, height } = useWindowDimensions();
     const [selectedCat, setSelectedCat] = useState('arrays');
+
+    // NEW — real stats pulled live from users/{uid} aggregate fields
+    const [stats, setStats] = useState({ totalScore: 0, totalQuizzes: 0, accuracy: 0 });
+
+    useEffect(() => {
+        const unsubscribe = subscribeToUserQuizStats(setStats);
+        return unsubscribe;
+    }, []);
 
     const selected = CATEGORIES.find(c => c.id === selectedCat);
 
@@ -183,18 +192,18 @@ const HomeScreen = ({ navigation }) => {
                     </View>
                 </View>
 
-                {/* Stats Row */}
+                {/* Stats Row — now driven by Firestore, not hardcoded */}
                 <View style={styles.statsRow}>
                     <View style={styles.statBox}>
-                        <Text style={styles.statVal}>450</Text>
+                        <Text style={styles.statVal}>{stats.totalScore}</Text>
                         <Text style={styles.statLabel}>Score</Text>
                     </View>
                     <View style={styles.statBox}>
-                        <Text style={styles.statVal}>18</Text>
+                        <Text style={styles.statVal}>{stats.totalQuizzes}</Text>
                         <Text style={styles.statLabel}>Quizzes</Text>
                     </View>
                     <View style={styles.statBox}>
-                        <Text style={styles.statVal}>74%</Text>
+                        <Text style={styles.statVal}>{stats.accuracy}%</Text>
                         <Text style={styles.statLabel}>Accuracy</Text>
                     </View>
                 </View>
@@ -297,7 +306,6 @@ const styles = StyleSheet.create({
         paddingBottom: 20,
     },
 
-    // ── Header ──────────────────────────────────────────
     header: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -349,7 +357,6 @@ const styles = StyleSheet.create({
         color: '#FAC775',
     },
 
-    // ── Stats ────────────────────────────────────────────
     statsRow: {
         flexDirection: 'row',
         gap: 10,
@@ -375,7 +382,6 @@ const styles = StyleSheet.create({
         color: TEXT_MUTED,
     },
 
-    // ── Categories ───────────────────────────────────────
     sectionTitle: {
         fontSize: 16,
         fontWeight: '700',
@@ -419,7 +425,6 @@ const styles = StyleSheet.create({
         color: TEXT_MUTED,
     },
 
-    // ── Start Button ─────────────────────────────────────
     startBtn: {
         width: '100%',
         backgroundColor: ACCENT,
@@ -436,7 +441,6 @@ const styles = StyleSheet.create({
         letterSpacing: 0.3,
     },
 
-    // ── Glass Navbar (dark themed) ───────────────────────
     navbarContainer: {
         position: 'absolute',
         bottom: 0,

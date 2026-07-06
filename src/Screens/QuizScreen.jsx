@@ -13,6 +13,7 @@ import Sound from 'react-native-sound';
 import HapticFeedback from 'react-native-haptic-feedback';
 
 import arraysData from '../data/arrays.json';
+import { saveQuizAttempt } from '../services/firestoreService'; // NEW
 
 const DATA_MAP = {
     arrays: arraysData,
@@ -85,10 +86,8 @@ const FloatingOrb = ({ style, distance = 14, duration = 3000 }) => {
 };
 
 // ── Pure RN circular timer using border trick ──────────────────────────────────
-// We render a full circle, then overlay a white arc that shrinks as time passes.
-// No SVG, no external packages — works on Android & iOS.
 const CircularTimer = ({ timeLeft, total }) => {
-    const pct = timeLeft / total;          // 1.0 → 0.0
+    const pct = timeLeft / total;
     const isRed = timeLeft <= 2;
     const color = isRed ? '#EF4444' : ACCENT;
     const THICK = 5;
@@ -167,18 +166,17 @@ const QuizScreen = ({ route, navigation }) => {
     const [chosen, setChosen] = useState(null);
     const [score, setScore] = useState(0);
     const [results, setResults] = useState([]);
+    const [saving, setSaving] = useState(false); // NEW — optional loading flag for last question
 
     const timerRef = useRef(null);
-    const scoreRef = useRef(0);   // ref to always get latest score in goNext
-    const resultsRef = useRef([]);  // ref to always get latest results in goNext
+    const scoreRef = useRef(0);
+    const resultsRef = useRef([]);
 
-    // ── Sound refs ────────────────────────────────────────────────────────────────
     const correctSoundRef = useRef(null);
     const wrongSoundRef = useRef(null);
 
     const currentQ = questions[qIndex];
 
-    // ── Preload sounds once on mount ──────────────────────────────────────────────
     useEffect(() => {
         correctSoundRef.current = new Sound('correct.mp3', Sound.MAIN_BUNDLE, (err) => {
             if (err) console.log('Failed to load correct sound', err);
@@ -205,9 +203,7 @@ const QuizScreen = ({ route, navigation }) => {
         });
     };
 
-    // ── Reset + start timer on each new question ─────────────────────────────────
     useEffect(() => {
-        // Stop any leftover sound from the previous question
         correctSoundRef.current?.stop();
         wrongSoundRef.current?.stop();
 
@@ -270,9 +266,29 @@ const QuizScreen = ({ route, navigation }) => {
         setTimeout(() => advance(newResults, newScore), 1600);
     };
 
+    // ── NEW: persists the finished attempt into users/{uid}/{category}/{attemptId} ──
+    const persistAttempt = async (latestResults, latestScore) => {
+        try {
+            setSaving(true);
+            await saveQuizAttempt(category, {
+                score: latestScore,
+                results: latestResults,
+                questions,
+            });
+        } catch (err) {
+            // Non-blocking: quiz still ends and shows results even if the
+            // save fails (e.g. offline). Consider queueing a retry here.
+            console.log('Failed to persist quiz attempt:', err);
+        } finally {
+            setSaving(false);
+        }
+    };
+
     const advance = (latestResults, latestScore) => {
         const next = qIndex + 1;
         if (next >= questions.length) {
+            // Fire-and-continue: save to Firestore, then navigate regardless
+            persistAttempt(latestResults, latestScore);
             navigation.replace('ResultScreen', {
                 questions,
                 results: latestResults,
@@ -284,7 +300,6 @@ const QuizScreen = ({ route, navigation }) => {
         }
     };
 
-    // ── Style helpers ─────────────────────────────────────────────────────────────
     const optContainerStyle = idx => {
         if (!answered) return styles.opt;
         if (idx === currentQ.ans) return [styles.opt, styles.optCorrect];
@@ -317,7 +332,6 @@ const QuizScreen = ({ route, navigation }) => {
         return '';
     };
 
-    // ── Feedback bar ──────────────────────────────────────────────────────────────
     const renderFeedback = () => {
         if (!answered) return null;
         if (chosen === null)
@@ -422,17 +436,14 @@ const QuizScreen = ({ route, navigation }) => {
 
             {/* Body */}
             <View style={styles.body}>
-                {/* Category pill */}
                 <View style={styles.categoryPillWrap}>
                     <View style={styles.categoryPill}>
                         <Text style={styles.categoryText}>{catLabel}</Text>
                     </View>
                 </View>
 
-                {/* Question */}
                 <Text style={styles.questionText}>{currentQ.q}</Text>
 
-                {/* Options */}
                 <View style={styles.optionsWrap}>
                     {currentQ.opts.map((opt, idx) => (
                         <TouchableOpacity
@@ -453,7 +464,6 @@ const QuizScreen = ({ route, navigation }) => {
                     ))}
                 </View>
 
-                {/* Feedback */}
                 {renderFeedback()}
             </View>
         </SafeAreaView>
