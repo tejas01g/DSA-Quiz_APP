@@ -32,18 +32,65 @@ const triggerHaptic = (type = 'impactLight') => {
     HapticFeedback.trigger(type, hapticOptions);
 };
 
-// Mock recent quiz history (replace with Firestore later)
-const MOCK_HISTORY = [
-    { category: 'Arrays', pts: 38, correct: 6, total: 8, when: 'Today' },
-    { category: 'Trees', pts: 30, correct: 5, total: 8, when: 'Yesterday' },
-    { category: 'Linked List', pts: 42, correct: 7, total: 8, when: '2d ago' },
-];
-
 const getInitials = (name) => {
     if (!name) return '?';
     const parts = name.trim().split(/\s+/);
     if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
     return (parts[0][0] + parts[1][0]).toUpperCase();
+};
+
+// Category label to keep it readable e.g. "arrays" -> "Arrays", "linked_list" -> "Linked List"
+const formatCategory = (cat) => {
+    if (!cat) return 'General';
+    return cat
+        .split(/[_-]/)
+        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+        .join(' ');
+};
+
+// Firestore Timestamp -> "Today" / "Yesterday" / "Nd ago"
+const formatRelativeDate = (timestamp) => {
+    if (!timestamp || !timestamp.toDate) return '';
+    const date = timestamp.toDate();
+    const now = new Date();
+    const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    const diffDays = Math.round(
+        (startOfDay(now) - startOfDay(date)) / (1000 * 60 * 60 * 24)
+    );
+    if (diffDays <= 0) return 'Today';
+    if (diffDays === 1) return 'Yesterday';
+    return `${diffDays}d ago`;
+};
+
+// Consecutive-day streak based on createdAt dates of quizResults (already sorted desc)
+const computeStreak = (docsDesc) => {
+    if (!docsDesc.length) return 0;
+
+    const dayKeys = new Set(
+        docsDesc
+            .filter((d) => d.createdAt && d.createdAt.toDate)
+            .map((d) => {
+                const dt = d.createdAt.toDate();
+                return `${dt.getFullYear()}-${dt.getMonth()}-${dt.getDate()}`;
+            })
+    );
+
+    const keyFor = (date) => `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+
+    let streak = 0;
+    let cursor = new Date();
+
+    // Today's quiz not attempted yet is fine — streak still counts from yesterday backward
+    if (!dayKeys.has(keyFor(cursor))) {
+        cursor.setDate(cursor.getDate() - 1);
+    }
+
+    while (dayKeys.has(keyFor(cursor))) {
+        streak += 1;
+        cursor.setDate(cursor.getDate() - 1);
+    }
+
+    return streak;
 };
 
 // ── Floating orb background (matches other screens) ──────────────────────────────
@@ -91,7 +138,16 @@ const ProfileScreen = ({ navigation }) => {
     const [loadingUser, setLoadingUser] = useState(true);
     const [loggingOut, setLoggingOut] = useState(false);
 
-    // ── Fetch current user's name + email from the `users` Firestore collection ──
+    const [stats, setStats] = useState({
+        totalScore: 0,
+        quizCount: 0,
+        accuracyPct: 0,
+        streak: 0,
+    });
+    const [history, setHistory] = useState([]);
+    const [loadingStats, setLoadingStats] = useState(true);
+
+    // ── Fetch current user's name + email from the `users` collection ──
     useEffect(() => {
         let isMounted = true;
 
@@ -137,6 +193,78 @@ const ProfileScreen = ({ navigation }) => {
         };
 
         fetchUser();
+
+        return () => {
+            isMounted = false;
+        };
+    }, []);
+
+    // ── Fetch quizResults subcollection: build stats + recent history ──
+    useEffect(() => {
+        let isMounted = true;
+
+        const fetchQuizResults = async () => {
+            const currentUser = auth().currentUser;
+
+            if (!currentUser) {
+                if (isMounted) setLoadingStats(false);
+                return;
+            }
+
+            try {
+                const snapshot = await firestore()
+                    .collection('users')
+                    .doc(currentUser.uid)
+                    .collection('quizResults')
+                    .orderBy('createdAt', 'desc')
+                    .get();
+
+                const docs = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+
+                if (!isMounted) return;
+
+                if (docs.length === 0) {
+                    setStats({ totalScore: 0, quizCount: 0, accuracyPct: 0, streak: 0 });
+                    setHistory([]);
+                    setLoadingStats(false);
+                    return;
+                }
+
+                const quizCount = docs.length;
+                const totalScore = docs.reduce((sum, d) => sum + (d.score || 0), 0);
+
+                // accuracy: sum(correct) / sum(total) across all attempts
+                const totalCorrect = docs.reduce((sum, d) => sum + (d.correct || 0), 0);
+                const totalQuestions = docs.reduce((sum, d) => sum + (d.total || 0), 0);
+                const accuracyPct = totalQuestions > 0
+                    ? Math.round((totalCorrect / totalQuestions) * 100)
+                    : 0;
+
+                const streak = computeStreak(docs);
+
+                setStats({ totalScore, quizCount, accuracyPct, streak });
+
+                setHistory(
+                    docs.slice(0, 5).map((d) => ({
+                        category: formatCategory(d.category),
+                        pts: d.score || 0,
+                        correct: d.correct || 0,
+                        total: d.total || 0,
+                        when: formatRelativeDate(d.createdAt),
+                    }))
+                );
+            } catch (error) {
+                console.log('Failed to fetch quiz results', error);
+                if (isMounted) {
+                    setStats({ totalScore: 0, quizCount: 0, accuracyPct: 0, streak: 0 });
+                    setHistory([]);
+                }
+            } finally {
+                if (isMounted) setLoadingStats(false);
+            }
+        };
+
+        fetchQuizResults();
 
         return () => {
             isMounted = false;
@@ -286,10 +414,10 @@ const ProfileScreen = ({ navigation }) => {
                     {/* Stats row */}
                     <View style={styles.profileStats}>
                         {[
-                            { val: '850', lbl: 'Score' },
-                            { val: '18', lbl: 'Quizzes' },
-                            { val: '74%', lbl: 'Accuracy' },
-                            { val: '5', lbl: 'Streak' },
+                            { val: loadingStats ? '—' : String(stats.totalScore), lbl: 'Score' },
+                            { val: loadingStats ? '—' : String(stats.quizCount), lbl: 'Quizzes' },
+                            { val: loadingStats ? '—' : `${stats.accuracyPct}%`, lbl: 'Accuracy' },
+                            { val: loadingStats ? '—' : String(stats.streak), lbl: 'Streak' },
                         ].map((s, i, arr) => (
                             <View
                                 key={s.lbl}
@@ -307,20 +435,30 @@ const ProfileScreen = ({ navigation }) => {
                 {/* Recent quizzes */}
                 <View style={styles.card}>
                     <Text style={styles.cardTitle}>Recent quizzes</Text>
-                    {MOCK_HISTORY.map((h, idx) => (
-                        <View
-                            key={idx}
-                            style={[
-                                styles.histRow,
-                                idx === MOCK_HISTORY.length - 1 && { borderBottomWidth: 0 },
-                            ]}>
-                            <Text style={styles.histCat}>{h.category}</Text>
-                            <Text style={styles.histScore}>
-                                {h.pts} pts · {h.correct}/{h.total}
-                            </Text>
-                            <Text style={styles.histDate}>{h.when}</Text>
+                    {loadingStats ? (
+                        <View style={{ paddingVertical: 20, alignItems: 'center' }}>
+                            <ActivityIndicator size="small" color={TEXT_MUTED} />
                         </View>
-                    ))}
+                    ) : history.length === 0 ? (
+                        <Text style={[styles.histDate, { textAlign: 'left', paddingVertical: 14 }]}>
+                            No quizzes attempted yet
+                        </Text>
+                    ) : (
+                        history.map((h, idx) => (
+                            <View
+                                key={idx}
+                                style={[
+                                    styles.histRow,
+                                    idx === history.length - 1 && { borderBottomWidth: 0 },
+                                ]}>
+                                <Text style={styles.histCat}>{h.category}</Text>
+                                <Text style={styles.histScore}>
+                                    {h.pts} pts · {h.correct}/{h.total}
+                                </Text>
+                                <Text style={styles.histDate}>{h.when}</Text>
+                            </View>
+                        ))
+                    )}
                 </View>
 
                 {/* Settings */}
@@ -429,7 +567,6 @@ const styles = StyleSheet.create({
     },
     scroll: { paddingBottom: 20 },
 
-    // ── Profile Header ────────────────────────────────────────────────────────────
     profileHeader: {
         backgroundColor: 'rgba(127,119,221,0.14)',
         borderBottomWidth: 0.5,
@@ -482,7 +619,6 @@ const styles = StyleSheet.create({
     pStatVal: { fontSize: 16, fontWeight: '700', color: TEXT_PRIMARY },
     pStatLbl: { fontSize: 10, color: TEXT_MUTED, marginTop: 2 },
 
-    // ── Cards ─────────────────────────────────────────────────────────────────────
     card: {
         backgroundColor: 'rgba(255,255,255,0.06)',
         borderRadius: 16,
@@ -501,7 +637,6 @@ const styles = StyleSheet.create({
         marginBottom: 8,
     },
 
-    // History rows
     histRow: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -514,7 +649,6 @@ const styles = StyleSheet.create({
     histScore: { fontSize: 12, fontWeight: '600', color: '#CECBF6' },
     histDate: { fontSize: 11, color: TEXT_MUTED, width: 60, textAlign: 'right' },
 
-    // Settings rows
     settingRow: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -524,7 +658,6 @@ const styles = StyleSheet.create({
     },
     settingLabel: { flex: 1, fontSize: 13, color: TEXT_PRIMARY, fontWeight: '500' },
 
-    // Logout
     logoutBtn: {
         backgroundColor: 'rgba(239,68,68,0.14)',
         borderRadius: 14,
@@ -537,7 +670,6 @@ const styles = StyleSheet.create({
     },
     logoutText: { fontSize: 14, fontWeight: '700', color: '#FCA5A5' },
 
-    // ── Glass Navbar (dark themed) ───────────────────────────────────────────────
     navbarContainer: {
         position: 'absolute',
         bottom: 0, left: 0, right: 0,
